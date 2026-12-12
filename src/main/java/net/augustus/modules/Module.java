@@ -175,7 +175,7 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
       this.color = color2;
       this.categorys = categorys2;
       this.sessionExpireTimeMs = this.lastToggleTimeMs + 171000000L;
-      this.setLoadFromConfig(this.categorys != Categorys.RENDER);
+      this.setLoadFromConfig(true);
       Augustus.getInstance().getModuleRegistry().getModules().add(this);
       this.alwaysEnabled = false;
       this.registerInCategory();
@@ -228,7 +228,7 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
       this.displayName = str;
       this.color = color2;
       this.categorys = categorys2;
-      this.setLoadFromConfig(this.categorys != Categorys.RENDER);
+      this.setLoadFromConfig(true);
       this.setShowInArrayList(false);
       Augustus.getInstance().getModuleRegistry().getModules().add(this);
       this.alwaysEnabled = true;
