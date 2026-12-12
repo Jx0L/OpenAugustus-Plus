@@ -22,6 +22,7 @@ public class Emojify extends Module implements PacketListener, AttackEntityListe
    public final StringValue modes;
    public final DoubleValue comboHits;
    public final DoubleValue comboTime;
+   public final DoubleValue size;
    private final EmojifyRenderer renderer;
 
    public Emojify() {
@@ -31,6 +32,7 @@ public class Emojify extends Module implements PacketListener, AttackEntityListe
       );
       this.comboHits = new DoubleValue(this, "ComboHits", 2.0, 0.0, 5.0, 0);
       this.comboTime = new DoubleValue(this, "ComboTime", 2.0, 0.0, 5.0, 0);
+      this.size = new DoubleValue(this, "Size", 1.0, 0.1, 1.0, 2);
       this.renderer = new EmojifyRenderer();
    }
 
@@ -79,7 +81,7 @@ public class Emojify extends Module implements PacketListener, AttackEntityListe
          EntityPlayer player = (EntityPlayer)entity;
          double x = event.getX();
          double z = event.getZ();
-         renderer2.renderEmoji(player, x, event.getY(), z);
+         renderer2.renderEmoji(player, x, event.getY(), z, this.size.getValue(true));
       }
    }
 

@@ -32,7 +32,7 @@ public class EmojifyRenderer implements MC {
       }
    }
 
-   public void renderEmoji(EntityPlayer player, double d, double d2, double d3) {
+   public void renderEmoji(EntityPlayer player, double d, double d2, double d3, double size) {
       EntityPlayerSP thePlayer = mc.thePlayer;
       if (this.emojiRegistry.getSelectedSprite() != null && mc.gameSettings.thirdPersonView == 0 && !player.equals(thePlayer) && !player.isInvisibleToPlayer(thePlayer)) {
          if (this.emojiRegistry.getComboHits() == 0 || player.getUniqueID() == this.targetPlayerUuid && System.currentTimeMillis() <= this.displayUntilMs) {
@@ -60,6 +60,8 @@ public class EmojifyRenderer implements MC {
             if (player.isSneaking()) {
                GL11.glTranslated(0.0, -8.0, 0.0);
             }
+
+            GL11.glScaled(size, size, 1.0);
 
             GlStateManager.disableLighting();
             GlStateManager.depthMask(true);
