@@ -13,6 +13,7 @@ public class UiIconResources implements MC {
    public static final ResourceLocation AUGUSTUS_TEXTURE2 = new ResourceLocation("augustus", "pictures/success.png");
    public static final ResourceLocation AUGUSTUS_TEXTURE3 = new ResourceLocation("augustus", "pictures/wheel.png");
    public static final ResourceLocation AUGUSTUS_TEXTURE4 = new ResourceLocation("augustus", "pictures/config.png");
+   public static final ResourceLocation IRC_CHAT_TEXTURE = new ResourceLocation("augustus", "pictures/chat.png");
 
    public static void drawIcon(ResourceLocation location, int n, int n2, int n3, int n4, double d) {
       GL11.glPushMatrix();

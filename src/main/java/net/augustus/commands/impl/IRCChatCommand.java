@@ -22,8 +22,8 @@ public class IRCChatCommand extends Command {
     }
 
     public void commandAction(String[] strings, String str) {
-        if (!Discord.connected) {
-            this.sendChat("You are not connected to the server.");
+        if (!Discord.getInstance().isConnectedIRCChat()) {
+            this.sendChat("IRC chat is offline (enable IRC and IRC-Chat).");
             return;
         }
 

@@ -20,7 +20,7 @@ public class IRC extends Module {
 
     public static List<Profile> profiles = new CopyOnWriteArrayList<>();
 
-    public BooleanValue ircChat = new BooleanValue("IRC-Chat", true);
+    public BooleanValue ircChat = new BooleanValue(this, "IRC-Chat", true);
 
     public IRC() {
         super("IRC", "IRC", new Color(50, 168, 149), Categorys.MISC);
@@ -39,7 +39,12 @@ public class IRC extends Module {
             return t;
         });
 
-        scheduler.scheduleWithFixedDelay(() -> profiles = Discord.getInstance().checkUsers(), 0, 10, TimeUnit.SECONDS);
+        scheduler.scheduleWithFixedDelay(() -> {
+            try {
+                profiles = Discord.getInstance().checkUsers();
+            } catch (Throwable ignored) {
+            }
+        }, 0, 10, TimeUnit.SECONDS);
     }
 
     @Override

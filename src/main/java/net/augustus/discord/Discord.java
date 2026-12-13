@@ -1,6 +1,7 @@
 package net.augustus.discord;
 
 import lombok.Getter;
+import lombok.Setter;
 import net.augustus.Augustus;
 import net.augustus.discord.profile.Profile;
 import net.augustus.discord.profile.Role;
@@ -18,11 +19,15 @@ import net.dv8tion.jda.api.requests.ErrorResponse;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 import org.jspecify.annotations.NonNull;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 public class Discord extends ListenerAdapter implements EventListener {
 
@@ -43,8 +48,12 @@ public class Discord extends ListenerAdapter implements EventListener {
     public static volatile List<String> mediaList = new CopyOnWriteArrayList<>();
 
     private static final long LIST_UPDATE_PERIOD_SECONDS = 30;
+    private static final long CONNECT_TIMEOUT_SECONDS = 15;
+    private static final int HISTORY_LIMIT = 100;
 
     private ScheduledExecutorService listScheduler;
+
+    @Setter private volatile Consumer<String> chatListener;
 
     public void init() {
         connected = false;
@@ -59,12 +68,7 @@ public class Discord extends ListenerAdapter implements EventListener {
                 .addEventListeners(this)
                 .build();
 
-            long start = System.currentTimeMillis();
-            while (jda.getStatus() != JDA.Status.CONNECTED) {
-                if (System.currentTimeMillis() - start > 5000) {
-                    throw new IllegalStateException("Таймаут подключения (5 сек)");
-                }
-            }
+            awaitReady(jda);
 
             for (MessageChannel channel : jda.getGuilds().get(0).getTextChannels()) {
                 String name = channel.getName();
@@ -98,6 +102,19 @@ public class Discord extends ListenerAdapter implements EventListener {
                 jda = null;
             }
         }
+    }
+
+    private void awaitReady(JDA jda) throws Exception {
+        CompletableFuture<Void> ready = CompletableFuture.runAsync(() -> {
+            try {
+                jda.awaitReady();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new CompletionException(e);
+            }
+        });
+
+        ready.get(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     }
 
     private void startListUpdater() {
@@ -180,19 +197,48 @@ public class Discord extends ListenerAdapter implements EventListener {
     }
 
     public void sendIrcMessage(String message) {
-        if (!connected) return;
+        String error = trySendIrcMessage(message);
 
-        if (System.currentTimeMillis() - lastSend < 3000) {
-            ChatUtil.sendChat("Wait 3 seconds before resending the message.");
-            return;
+        if (error != null) {
+            ChatUtil.sendChat(error);
         }
+    }
 
-        if (isInvalidStr(message))
-            return;
+    public String trySendIrcMessage(String message) {
+        if (!isConnectedIRCChat() || IRC_CHAT_CHANNEL == null)
+            return "IRC chat is offline (enable IRC and IRC-Chat).";
+
+        if (message == null || message.trim().isEmpty())
+            return "Message is empty.";
+
+        if (System.currentTimeMillis() - lastSend < 3000)
+            return "Wait 3 seconds before resending the message.";
+
+        if (isInvalidStr(message) || message.contains("~"))
+            return "Message contains invalid characters (§ or ~).";
 
         lastSend = System.currentTimeMillis();
 
         IRC_CHAT_CHANNEL.sendMessage(getName() + "~" + " " + message).queue();
+        return null;
+    }
+
+    private String formatChatMessage(String content) {
+        if (isInvalidStr(content)) {
+            return null;
+        }
+
+        String[] args = content.split("~");
+        if (args.length != 2) {
+            return null;
+        }
+
+        String name = args[0];
+        String message = args[1];
+
+        Profile profile = new Profile(name, getRoleFromName(name.toLowerCase()));
+
+        return profile.getFormatedUserName() + message;
     }
 
     public String getName() {
@@ -212,7 +258,7 @@ public class Discord extends ListenerAdapter implements EventListener {
         List<Profile> profiles = new CopyOnWriteArrayList<>();
 
         if (connected) {
-            for (Message message : IRC_SERVER_CHANNEL.getIterableHistory()) {
+            for (Message message : fetchRecentMessages(IRC_SERVER_CHANNEL)) {
                 String msg = message.getContentRaw();
 
                 String[] args = msg.split("~", -1);
@@ -238,7 +284,7 @@ public class Discord extends ListenerAdapter implements EventListener {
         List<String> owners = new CopyOnWriteArrayList<>();
 
         if (connected) {
-            for (Message message : OWNER_LIST_CHANNEL.getIterableHistory()) {
+            for (Message message : fetchRecentMessages(OWNER_LIST_CHANNEL)) {
                 owners.add(message.getContentRaw());
             }
         }
@@ -250,7 +296,7 @@ public class Discord extends ListenerAdapter implements EventListener {
         List<String> owners = new CopyOnWriteArrayList<>();
 
         if (connected) {
-            for (Message message : MEDIA_LIST_CHANNEL.getIterableHistory()) {
+            for (Message message : fetchRecentMessages(MEDIA_LIST_CHANNEL)) {
                 owners.add(message.getContentRaw());
             }
         }
@@ -258,35 +304,36 @@ public class Discord extends ListenerAdapter implements EventListener {
         return owners;
     }
 
+    private List<Message> fetchRecentMessages(MessageChannel channel) {
+        if (channel == null) return Collections.emptyList();
+
+        return channel.getHistory().retrievePast(HISTORY_LIMIT).complete();
+    }
+
     @Override
     public void onMessageReceived(@NonNull MessageReceivedEvent event) {
-        if (Augustus.getInstance().starting)
-            return;
-
-        IRC irc = Augustus.getInstance().getModuleManager().irc;
-
-        if (!irc.isToggled() || !irc.ircChat.getValue())
+        if (Augustus.getInstance().starting || !connected)
             return;
 
         MessageChannel channel = event.getChannel();
 
-        String messageContext = event.getMessage().getContentRaw();
+        if (channel != IRC_CHAT_CHANNEL)
+            return;
 
-        if (channel == IRC_CHAT_CHANNEL) {
-            if (isInvalidStr(messageContext)) {
-                return;
-            }
+        if (!isConnectedIRCChat())
+            return;
 
-            String[] args = event.getMessage().getContentRaw().split("~");
-            if (args.length == 2) {
-                String name = args[0];
-                String message = args[1];
+        String line = formatChatMessage(event.getMessage().getContentRaw());
 
-                Profile profile = new Profile(name, getRoleFromName(name.toLowerCase()));
+        if (line == null)
+            return;
 
-                ChatUtil.sendFormattedChat("IRC-Chat", profile.getFormatedUserName() + message);
-            }
+        Consumer<String> listener = chatListener;
+        if (listener != null) {
+            listener.accept(line);
         }
+
+        ChatUtil.sendFormattedChat("IRC-Chat", line);
     }
 
     private Role getRoleFromName(String name) {
@@ -301,6 +348,11 @@ public class Discord extends ListenerAdapter implements EventListener {
         }
 
         return role;
+    }
+
+    public boolean isConnectedIRCChat() {
+        IRC irc = Augustus.getInstance().getModuleManager().irc;
+        return connected && irc.isToggled() && irc.ircChat.getValue();
     }
 
     private boolean isInvalidStr(String str) {

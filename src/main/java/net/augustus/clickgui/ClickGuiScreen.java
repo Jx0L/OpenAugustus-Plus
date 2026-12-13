@@ -9,6 +9,7 @@ import net.augustus.render.RenderUtil;
 import net.augustus.settings.BlurShadowSettings;
 import net.augustus.ui.UiIconResources;
 import net.augustus.ui.config.ConfigSystemPanel;
+import net.augustus.ui.irc.IrcChatPanel;
 import net.augustus.utils.audio.ClientSounds;
 import net.augustus.utils.render.BlurShadowManager;
 import net.augustus.utils.render.GlStateSaver;
@@ -16,14 +17,22 @@ import net.augustus.utils.render.ShaderRenderPass;
 import net.augustus.utils.shader.RoundRectShader;
 import java.awt.Color;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.MathHelper;
+import net.minecraft.util.ResourceLocation;
+import org.lwjgl.opengl.GL11;
 
 public class ClickGuiScreen extends GuiScreen {
+   private static final int DOCK_SLOT_WIDTH = 44;
+   private static final int DOCK_HEIGHT = 37;
+   private static final int DOCK_PADDING = 6;
+   private static final int DOCK_ICON_SIZE = 36;
    private int centerX;
    private final GlStateSaver glStateSaver2;
    private final MainClickGuiWindow mainWindow;
@@ -33,26 +42,116 @@ public class ClickGuiScreen extends GuiScreen {
    private int framebufferWidth;
    public static boolean configEditable = true;
    private final ConfigSystemPanel configPanel;
+   private final IrcChatPanel ircPanel;
    public static boolean protectedConfigCreator = false;
+   private final ClickGuiWindow[] dockWindows;
+   private final String[] dockTitles;
+   private final ResourceLocation[] dockIcons;
+   private final List<ClickGuiWindow> windowOrder;
 
    private boolean isMouseOver(int n, int n2, int n3, int n4, int n5, int n6) {
       return n5 >= n && n6 >= n2 && n5 < n + n3 && n6 < n2 + n4;
    }
 
+   private boolean isOverWindow(ClickGuiWindow window, int mouseX, int mouseY) {
+      return window.isVisible() && this.isMouseOver(window.getX(), window.getY(), window.getWidth(), window.getHeight(), mouseX, mouseY);
+   }
+
    private boolean isOverOpenWindow(int mouseX, int mouseY) {
-      return this.mainWindow.isVisible() && this.isMouseOver(this.mainWindow.getX(), this.mainWindow.getY(), this.mainWindow.getWidth(), this.mainWindow.getHeight(), mouseX, mouseY)
-         || this.configPanel.isVisible() && this.isMouseOver(this.configPanel.getX(), this.configPanel.getY(), this.configPanel.getWidth(), this.configPanel.getHeight(), mouseX, mouseY);
+      for (ClickGuiWindow window : this.dockWindows) {
+         if (this.isOverWindow(window, mouseX, mouseY)) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   private ClickGuiWindow getTopWindowAt(int mouseX, int mouseY) {
+      for (int i = this.windowOrder.size() - 1; i >= 0; i--) {
+         ClickGuiWindow window = this.windowOrder.get(i);
+         if (this.isOverWindow(window, mouseX, mouseY)) {
+            return window;
+         }
+      }
+
+      return null;
+   }
+
+   private void setActiveWindow(ClickGuiWindow window) {
+      this.activeWindow = window;
+      if (window != null) {
+         this.windowOrder.remove(window);
+         this.windowOrder.add(window);
+      }
+   }
+
+   private boolean isAnyWindowFullScreen() {
+      for (ClickGuiWindow window : this.dockWindows) {
+         if (window.isFullScreen()) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   private boolean isAnyVisibleWindowFullScreen() {
+      for (ClickGuiWindow window : this.dockWindows) {
+         if (window.isFullScreen() && window.isVisible()) {
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   private int getDockContentWidth() {
+      return DOCK_SLOT_WIDTH * this.dockWindows.length;
+   }
+
+   private int getDockLeft() {
+      return this.centerX - this.getDockContentWidth() / 2 - DOCK_PADDING;
+   }
+
+   private int getDockRight() {
+      return this.centerX + this.getDockContentWidth() / 2 + DOCK_PADDING;
+   }
+
+   private int getSlotLeft(int index) {
+      return index == 0 ? this.getDockLeft() : this.centerX - this.getDockContentWidth() / 2 + index * DOCK_SLOT_WIDTH;
+   }
+
+   private int getSlotRight(int index) {
+      return index == this.dockWindows.length - 1 ? this.getDockRight() : this.centerX - this.getDockContentWidth() / 2 + (index + 1) * DOCK_SLOT_WIDTH;
+   }
+
+   private int getDockButtonAt(int mouseX, int mouseY) {
+      for (int i = 0; i < this.dockWindows.length; i++) {
+         int left = this.getSlotLeft(i);
+         if (this.isMouseOver(left, 0, this.getSlotRight(i) - left, DOCK_HEIGHT + DOCK_PADDING, mouseX, mouseY)) {
+            return i;
+         }
+      }
+
+      return -1;
    }
 
    @Override
    public void handleKeyboardInput() throws IOException {
       this.mainWindow.handleKeyboardInput();
       this.configPanel.handleKeyboardInput();
+      this.ircPanel.handleKeyboardInput();
       super.handleKeyboardInput();
    }
 
    @Override
    public void keyTyped(char typedChar, int keyCode) throws IOException {
+      if (this.ircPanel.isInputFocused()) {
+         this.ircPanel.keyTyped(typedChar, keyCode);
+         return;
+      }
+
       if ((!this.mainWindow.selectedModule.isBindingKey() || keyCode != 1) && (keyCode != 28 && keyCode != 156 && keyCode != 1 || !this.mainWindow.getSettingsPanel().isAnySettingFocused())) {
          super.keyTyped(typedChar, keyCode);
       }
@@ -69,14 +168,27 @@ public class ClickGuiScreen extends GuiScreen {
       return this.mainWindow;
    }
 
+   public IrcChatPanel getIrcPanel() {
+      return this.ircPanel;
+   }
+
    @Override
    public void initGui() {
       super.initGui();
       this.allowUserInput = true;
-      if (this.mainWindow.getX() < 0 || this.mainWindow.getY() < 0 || this.configPanel.getX() < 0 || this.configPanel.getY() < 0) {
+      boolean offScreen = false;
+      for (ClickGuiWindow window : this.dockWindows) {
+         if (window.getX() < 0 || window.getY() < 0) {
+            offScreen = true;
+         }
+      }
+
+      if (offScreen) {
          this.mainWindow.resetWindow(this.mainWindow.getName());
          this.configPanel.resetWindow(this.configPanel.getName());
          this.configPanel.setVisible(false);
+         this.ircPanel.resetWindow(this.ircPanel.getName());
+         this.ircPanel.setVisible(false);
       }
 
       this.activeWindow = null;
@@ -89,7 +201,12 @@ public class ClickGuiScreen extends GuiScreen {
       TextFieldComponent.anyFieldFocused = false;
       BlurShadowManager.disableGuiLayer();
       ScaledResolution sr = new ScaledResolution(this.mc);
-      if (this.mainWindow.isVisible() || this.configPanel.isVisible()) {
+      boolean anyVisible = false;
+      for (ClickGuiWindow window : this.dockWindows) {
+         anyVisible |= window.isVisible();
+      }
+
+      if (anyVisible) {
          RenderGuiBackgroundListener.onRenderGuiBackground2(this);
       }
 
@@ -103,57 +220,27 @@ public class ClickGuiScreen extends GuiScreen {
       this.framebufferHeight = this.mc.getFramebuffer().framebufferHeight;
       this.centerX = (int)((float)this.framebufferWidth / 2.0F);
       this.centerY = (int)((float)this.framebufferHeight / 2.0F);
-      byte b = 6;
-      if (!this.mainWindow.isFullScreen() && !this.configPanel.isFullScreen()) {
-         boolean overWindow = this.isOverOpenWindow(mouseX, mouseY);
-         boolean leftHovered = !overWindow && this.isMouseOver(this.centerX - 43 - b, (byte)0, (byte)42, 37 + b, mouseX, mouseY);
-         boolean rightHovered = !overWindow && this.isMouseOver(this.centerX + 1, (byte)0, (byte)42, 37 + b, mouseX, mouseY);
+      if (!this.isAnyWindowFullScreen()) {
+         int hovered = this.isOverOpenWindow(mouseX, mouseY) ? -1 : this.getDockButtonAt(mouseX, mouseY);
          if (ClientManagers.moduleManager.clickGui.isClassicStyle()) {
-            this.drawClassicDock(b, leftHovered, rightHovered);
+            this.drawClassicDock(DOCK_PADDING, hovered);
          } else {
-            int face = 0xFF000000 | ClientManagers.moduleManager.clickGui.headerColor.getColorInt((byte)0);
-            int hover = new Color(237, 66, 69).getRGB();
-            RoundRectShader.getInstance()
-               .drawButtonSurface(
-                  (float)(this.centerX - 43 - b),
-                  (float)(-b),
-                  (float)(86 + b * 2),
-                  (float)(37 + b * 2),
-                  0.0F,
-                  this.mainWindow.frameRadius(),
-                  1.0F,
-                  true,
-                  leftHovered ? hover : face,
-                  rightHovered ? hover : face
-               );
+            this.drawModernDock(hovered);
          }
 
-         int n21 = this.centerX - 36 - 7;
-         double d = 1.0;
-         UiIconResources.drawIcon(UiIconResources.AUGUSTUS_TEXTURE3, n21, (byte)2, (byte)36, (byte)36, d);
-         int n23 = this.centerX + 7;
-         double d2 = 1.0;
-         UiIconResources.drawIcon(UiIconResources.AUGUSTUS_TEXTURE4, n23, (byte)2, (byte)36, (byte)36, d2);
+         for (int i = 0; i < this.dockWindows.length; i++) {
+            int iconX = (this.getSlotLeft(i) + this.getSlotRight(i) - DOCK_ICON_SIZE) / 2;
+            UiIconResources.drawIcon(this.dockIcons[i], iconX, (byte)2, DOCK_ICON_SIZE, DOCK_ICON_SIZE, 1.0);
+         }
       }
 
       GlStateManager.popMatrix();
-      if (this.activeWindow != null) {
-         if (this.activeWindow.equals(this.mainWindow)) {
-            if (!this.mainWindow.isFullScreen()) {
-               this.configPanel.drawWindow(n, n2, partialTicks);
-            }
-
-            this.mainWindow.drawWindow(n, n2, partialTicks);
-         } else {
-            if (!this.configPanel.isFullScreen()) {
-               this.mainWindow.drawWindow(n, n2, partialTicks);
-            }
-
-            this.configPanel.drawWindow(n, n2, partialTicks);
-         }
+      if (this.activeWindow != null && this.activeWindow.isFullScreen()) {
+         this.activeWindow.drawWindow(n, n2, partialTicks);
       } else {
-         this.configPanel.drawWindow(n, n2, partialTicks);
-         this.mainWindow.drawWindow(n, n2, partialTicks);
+         for (ClickGuiWindow window : new ArrayList<>(this.windowOrder)) {
+            window.drawWindow(n, n2, partialTicks);
+         }
       }
 
       BlurShadowManager.enableGuiLayer();
@@ -165,39 +252,52 @@ public class ClickGuiScreen extends GuiScreen {
    public void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
       this.mainWindow.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
       this.configPanel.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
+      this.ircPanel.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
       super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
    }
 
-   private void drawClassicDock(int n, boolean leftHovered, boolean rightHovered) {
+   private void drawModernDock(int hovered) {
+      int face = 0xFF000000 | ClientManagers.moduleManager.clickGui.headerColor.getColorInt((byte)0);
+      int hover = new Color(237, 66, 69).getRGB();
+      float left = (float)this.getDockLeft();
+      float width = (float)(this.getDockRight() - this.getDockLeft());
+      float height = (float)(DOCK_HEIGHT + DOCK_PADDING * 2);
+      float radius = this.mainWindow.frameRadius();
+      RoundRectShader.getInstance().drawButtonSurface(left, (float)(-DOCK_PADDING), width, height, 0.0F, radius, 1.0F, true, face, face);
+      if (hovered >= 0) {
+         GL11.glEnable(GL11.GL_SCISSOR_TEST);
+         RenderUtil.scissorRectScaled((float)this.getSlotLeft(hovered), 0.0F, (float)this.getSlotRight(hovered), height, 1.0);
+         RoundRectShader.getInstance().drawButtonSurface(left, (float)(-DOCK_PADDING), width, height, 0.0F, radius, 1.0F, false, hover, hover);
+         GL11.glDisable(GL11.GL_SCISSOR_TEST);
+      }
+   }
+
+   private void drawClassicDock(int n, int hovered) {
       ClickGui clickGui = ClientManagers.moduleManager.clickGui;
       int alpha = MathHelper.clamp_int((int)clickGui.alpha.getValue(), 0, 255);
       BlurShadowManager.enableOneShotPass(clickGui.clickGui.isBlurActive(), clickGui.clickGui.isShadowActive());
       BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderDockBackgroundPass(n, shaderRenderPass));
-      if (leftHovered) {
+      if (hovered >= 0) {
+         boolean first = hovered == 0;
+         boolean last = hovered == this.dockWindows.length - 1;
          RenderUtil.drawRoundedRect2(
-            (float)(this.centerX - 43 - n), 0.0F, (float)(this.centerX - 1), (float)(37 + n), (float)n, 1, false, false, true, false, new Color(237, 66, 69, alpha)
-         );
-      }
-
-      if (rightHovered) {
-         RenderUtil.drawRoundedRect2(
-            (float)(this.centerX + 1), 0.0F, (float)(this.centerX + 43 + n), (float)(37 + n), (float)n, 1, false, false, false, true, new Color(237, 66, 69, alpha)
+            (float)this.getSlotLeft(hovered), 0.0F, (float)this.getSlotRight(hovered), (float)(DOCK_HEIGHT + n), (float)n, 1, false, false, first, last, new Color(237, 66, 69, alpha)
          );
       }
 
       if (clickGui.outline.getValue()) {
          RenderUtil.drawRoundedRectOutline2(
-            (float)(this.centerX - 43 - n), (float)(-n), (float)(this.centerX + 43 + n), (float)(37 + n), (float)n, 1, 1, new Color(40, 39, 39, alpha)
+            (float)this.getDockLeft(), (float)(-n), (float)this.getDockRight(), (float)(DOCK_HEIGHT + n), (float)n, 1, 1, new Color(40, 39, 39, alpha)
          );
       }
    }
 
    private void renderDockBackgroundPass(int n, ShaderRenderPass shaderRenderPass) {
       if (shaderRenderPass == ShaderRenderPass.SHADOW) {
-         RenderUtil.drawRoundedRect((float)(this.centerX - 43 - n), (float)(-n), (float)(this.centerX + 43 + n), (float)(37 + n), (float)n, 1, ClientManagers.moduleManager.clickGui.clickGui.resolveShadowColor(Color.black.getRGB()));
+         RenderUtil.drawRoundedRect((float)this.getDockLeft(), (float)(-n), (float)this.getDockRight(), (float)(DOCK_HEIGHT + n), (float)n, 1, ClientManagers.moduleManager.clickGui.clickGui.resolveShadowColor(Color.black.getRGB()));
       } else {
          RenderUtil.drawRoundedRect2(
-            (float)(this.centerX - 43 - n), (float)(-n), (float)(this.centerX + 43 + n), (float)(37 + n), (float)n, 1, new Color(40, 39, 39)
+            (float)this.getDockLeft(), (float)(-n), (float)this.getDockRight(), (float)(DOCK_HEIGHT + n), (float)n, 1, new Color(40, 39, 39)
          );
       }
    }
@@ -218,93 +318,39 @@ public class ClickGuiScreen extends GuiScreen {
       ScaledResolution sr = new ScaledResolution(this.mc);
       mouseX *= sr.getScaleFactor();
       mouseY *= sr.getScaleFactor();
-      if (this.activeWindow == null) {
-         if (RenderUtil.isHovered(
-            (float)this.mainWindow.getX(), (float)this.mainWindow.getY(), (float)this.mainWindow.getWidth(), (float)this.mainWindow.getHeight(), mouseX, mouseY
-         )) {
-            this.activeWindow = this.mainWindow;
-         } else if (RenderUtil.isHovered(
-            (float)this.configPanel.getX(), (float)this.configPanel.getY(), (float)this.configPanel.getWidth(), (float)this.configPanel.getHeight(), mouseX, mouseY
-         )) {
-            this.activeWindow = this.configPanel;
-         }
-      } else if (this.activeWindow.equals(this.mainWindow)) {
-         if (!RenderUtil.isHovered(
-               (float)this.mainWindow.getX(), (float)this.mainWindow.getY(), (float)this.mainWindow.getWidth(), (float)this.mainWindow.getHeight(), mouseX, mouseY
-            )
-            && RenderUtil.isHovered(
-               (float)this.configPanel.getX(), (float)this.configPanel.getY(), (float)this.configPanel.getWidth(), (float)this.configPanel.getHeight(), mouseX, mouseY
-            )) {
-            this.activeWindow = this.configPanel;
-         }
-      } else if (this.activeWindow.equals(this.configPanel)
-         && !RenderUtil.isHovered(
-            (float)this.configPanel.getX(), (float)this.configPanel.getY(), (float)this.configPanel.getWidth(), (float)this.configPanel.getHeight(), mouseX, mouseY
-         )
-         && RenderUtil.isHovered(
-            (float)this.mainWindow.getX(), (float)this.mainWindow.getY(), (float)this.mainWindow.getWidth(), (float)this.mainWindow.getHeight(), mouseX, mouseY
-         )) {
-         this.activeWindow = this.mainWindow;
+      ClickGuiWindow hoveredWindow = this.getTopWindowAt(mouseX, mouseY);
+      if (hoveredWindow != null) {
+         this.setActiveWindow(hoveredWindow);
       }
 
-      if (!this.mainWindow.isVisible() && this.configPanel.isVisible()) {
-         this.activeWindow = this.configPanel;
+      if (this.activeWindow == null || !this.activeWindow.isVisible()) {
+         List<ClickGuiWindow> visible = new ArrayList<>();
+         for (ClickGuiWindow window : this.windowOrder) {
+            if (window.isVisible()) {
+               visible.add(window);
+            }
+         }
+
+         if (visible.size() == 1 || this.activeWindow != null && !visible.isEmpty()) {
+            this.setActiveWindow(visible.get(visible.size() - 1));
+         }
       }
 
-      if (!this.configPanel.isVisible() && this.mainWindow.isVisible()) {
-         this.activeWindow = this.mainWindow;
+      if (this.activeWindow != this.ircPanel) {
+         this.ircPanel.unfocusInput();
       }
 
       if (this.activeWindow != null) {
-         if (this.activeWindow.equals(this.mainWindow)) {
-            this.mainWindow.mouseClicked(n, n2, mouseButton);
-         } else {
-            this.configPanel.mouseClicked(n, n2, mouseButton);
-         }
+         this.activeWindow.mouseClicked(n, n2, mouseButton);
       }
 
-      if (mouseButton == 0 && (!this.configPanel.isFullScreen() || !this.configPanel.isVisible()) && (!this.mainWindow.isFullScreen() || !this.mainWindow.isVisible())) {
-         byte b = 6;
-         if (this.isMouseOver(this.centerX - 43 - b, (byte)0, (byte)42, 37 + b, mouseX, mouseY)) {
-            int x = this.configPanel.getX();
-            int y = this.configPanel.getY();
-            int width2 = this.configPanel.getWidth();
-            if (!this.isMouseOver(x, y, width2, this.configPanel.getHeight(), mouseX, mouseY) || !this.configPanel.isVisible()) {
-               int x2 = this.mainWindow.getX();
-               y = this.mainWindow.getY();
-               width2 = this.mainWindow.getWidth();
-               if (!this.isMouseOver(x2, y, width2, this.mainWindow.getHeight(), mouseX, mouseY) || !this.mainWindow.isVisible()) {
-                  if (!this.mainWindow.isVisible() && this.mainWindow.closed) {
-                     this.activeWindow = this.mainWindow;
-                  }
-
-                  String str = "ClickGui";
-                  this.mainWindow.toggleWindow(str);
-                  this.activeWindow = this.mainWindow;
-                  ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
-               }
-            }
-         }
-
-         if (this.isMouseOver(this.centerX + 1, (byte)0, (byte)42, 37 + b, mouseX, mouseY)) {
-            int x3 = this.configPanel.getX();
-            int y2 = this.configPanel.getY();
-            int width3 = this.configPanel.getWidth();
-            if (!this.isMouseOver(x3, y2, width3, this.configPanel.getHeight(), mouseX, mouseY) || !this.configPanel.isVisible()) {
-               int x4 = this.mainWindow.getX();
-               y2 = this.mainWindow.getY();
-               width3 = this.mainWindow.getWidth();
-               if (!this.isMouseOver(x4, y2, width3, this.mainWindow.getHeight(), mouseX, mouseY) || !this.mainWindow.isVisible()) {
-                  if (!this.configPanel.isVisible() && this.configPanel.closed) {
-                     this.activeWindow = this.configPanel;
-                  }
-
-                  String str2 = "Configs";
-                  this.configPanel.toggleWindow(str2);
-                  this.activeWindow = this.configPanel;
-                  ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
-               }
-            }
+      if (mouseButton == 0 && !this.isAnyVisibleWindowFullScreen()) {
+         int index = this.getDockButtonAt(mouseX, mouseY);
+         if (index >= 0 && !this.isOverOpenWindow(mouseX, mouseY)) {
+            ClickGuiWindow window = this.dockWindows[index];
+            window.toggleWindow(this.dockTitles[index]);
+            this.setActiveWindow(window);
+            ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
          }
       }
    }
@@ -319,6 +365,14 @@ public class ClickGuiScreen extends GuiScreen {
        super();
       this.mainWindow = new MainClickGuiWindow("ClickGui", -1, -1, 1154, 680);
       this.configPanel = (new ConfigSystemPanel("Configs", -1, -1, 872, 380)).initPanel();
+      this.ircPanel = new IrcChatPanel("IRC Chat", -1, -1, 760, 460);
+      this.dockWindows = new ClickGuiWindow[]{this.mainWindow, this.configPanel, this.ircPanel};
+      this.dockTitles = new String[]{"ClickGui", "Configs", "IRC Chat"};
+      this.dockIcons = new ResourceLocation[]{UiIconResources.AUGUSTUS_TEXTURE3, UiIconResources.AUGUSTUS_TEXTURE4, UiIconResources.IRC_CHAT_TEXTURE};
+      this.windowOrder = new ArrayList<>();
+      this.windowOrder.add(this.ircPanel);
+      this.windowOrder.add(this.configPanel);
+      this.windowOrder.add(this.mainWindow);
       this.glStateSaver2 = GlStateSaver.create();
       this.activeWindow = null;
       this.framebufferWidth = 0;
@@ -335,12 +389,14 @@ public class ClickGuiScreen extends GuiScreen {
    public void mouseReleased(int mouseX, int mouseY, int state) {
       this.mainWindow.mouseReleased(mouseX, mouseY, state);
       this.configPanel.mouseReleased(mouseX, mouseY, state);
+      this.ircPanel.mouseReleased(mouseX, mouseY, state);
       super.mouseReleased(mouseX, mouseY, state);
    }
 
    @Override
    public void onGuiClosed() {
       this.mainWindow.onClose();
+      this.ircPanel.unfocusInput();
       super.onGuiClosed();
    }
 
