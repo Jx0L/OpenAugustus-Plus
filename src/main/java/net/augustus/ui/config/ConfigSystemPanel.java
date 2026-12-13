@@ -24,6 +24,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -68,11 +69,13 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    public CompletableFuture refreshFuture;
    private static final float REFRESH_BUTTON_SMALL_WIDTH;
    private static final String CONFIGS_DIRECTORY = ClientPaths.CLIENT_DIR + File.separator + "configs";
+   private static final String ONLINE_CONFIGS_FOLDER = "onlineConfigs";
    private static final float SAVE_BUTTON_SMALL_WIDTH;
    private static final float DELETE_BUTTON_SMALL_WIDTH;
    // Tracked by name: list entries are recreated whenever a config file changes (file watcher, refresh, save),
    // so holding on to the item object made the highlight silently disappear after such a rebuild.
    private volatile String selectedConfigName;
+   private volatile String selectedOnlineConfigName;
    private static final float SAVE_BUTTON_WIDTH;
    private static final Comparator<File> LOCAL_ENTRY_ORDER = Comparator.<File>comparingInt(file -> file.isDirectory() ? 0 : 1)
       .thenComparing(file -> file.getName().toLowerCase());
@@ -125,6 +128,21 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
       for (AbstractConfigListItem item : this.userConfigs) {
          if (item.getSelectionKey().equals(name)) {
+            return item;
+         }
+      }
+
+      return null;
+   }
+
+   private AbstractConfigListItem getSelectedOnlineConfig() {
+      String name = this.selectedOnlineConfigName;
+      if (name == null) {
+         return null;
+      }
+
+      for (AbstractConfigListItem item : this.onlineConfigs) {
+         if (item.getConfigName().equals(name)) {
             return item;
          }
       }
@@ -465,6 +483,31 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       });
    }
 
+   private void copyOnlineConfigToLocal(AbstractConfigListItem item) {
+      String name = item.getConfigName();
+      File source = new File(ConfigManager.ONLINE_CONFIGS_DIRECTORY, name + ".json");
+      File destination = new File(getFolderDirectory(ONLINE_CONFIGS_FOLDER), name + ".json");
+      boolean replaced = destination.exists();
+
+      try {
+         destination.getParentFile().mkdirs();
+         Files.copy(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
+      } catch (IOException e) {
+         notifyConfigStatus("Failed to copy: §c" + name, NotificationLevel.ERROR);
+         return;
+      }
+
+      this.expandFolder(ONLINE_CONFIGS_FOLDER);
+      this.scanLocalConfigDirectory();
+      if (replaced) {
+         item.loadConfig();
+         return;
+      }
+
+      ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+      notifyConfigStatus("Config copied: §c" + name + " §7-> §c" + ONLINE_CONFIGS_FOLDER, NotificationLevel.INFO);
+   }
+
    private void onLocalConfigFileModified(File file) {
       this.loadLocalConfigEntry(file);
    }
@@ -594,7 +637,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    @Override
    public void drawWindow(int n, int n2, float f) {
       super.drawWindow(n, n2, f);
-      if (this.isVisible()) {
+      if (this.isRendered()) {
          ScaledResolution sr = new ScaledResolution(mc);
          GL11.glPushMatrix();
          GL11.glScaled(1.0 / (double)sr.getScaleFactor(), 1.0 / (double)sr.getScaleFactor(), 1.0);
@@ -636,7 +679,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          for (AbstractConfigListItem onlineConfig : this.onlineConfigs) {
             int itemWidth = n3 - 3;
             int itemX = (int)((float)itemWidth / 2.0F - this.itemFont.getStringWidth(onlineConfig.getConfigName()) / 2.0F);
-            onlineConfig.renderItem(itemX, 90 + onlineHeight + this.onlineConfigsScrollOffset, itemWidth, (int)this.itemFont.getFontHeight(), n, n2, this.itemFont, false);
+            onlineConfig.renderItem(itemX, 90 + onlineHeight + this.onlineConfigsScrollOffset, itemWidth, (int)this.itemFont.getFontHeight(), n, n2, this.itemFont, onlineConfig.getConfigName().equals(this.selectedOnlineConfigName));
             onlineHeight += 25;
          }
 
@@ -863,9 +906,13 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          f2 = (float)((int)(f2 - this.headerFont.getStringWidth(str3) / 2.0F - 10.0F));
          int n3;
          String str4 = "Load";
-         if (RenderUtil.isHovered(f2, 82.0F, (float)((int)this.itemFont.getStringWidth(str4) + 20), (float)((int)this.itemFont.getFontHeight() + 6), mouseX, mouseY)
-            && selectedConfig != null) {
-            selectedConfig.loadConfig();
+         if (RenderUtil.isHovered(f2, 82.0F, (float)((int)this.itemFont.getStringWidth(str4) + 20), (float)((int)this.itemFont.getFontHeight() + 6), mouseX, mouseY)) {
+            AbstractConfigListItem selectedOnlineConfig = this.getSelectedOnlineConfig();
+            if (selectedConfig != null) {
+               selectedConfig.loadConfig();
+            } else if (selectedOnlineConfig != null) {
+               selectedOnlineConfig.loadConfig();
+            }
          }
 
          if (!Augustus.getInstance().isConfigEditingEnabled()) {
@@ -964,6 +1011,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
                if (RenderUtil.isHovered(f2, (float)configListItem5.getY(), (float)((int)(configListItem5.getFontRenderer().getStringWidth(configListItem5.getDisplayName()) + 10.0F)), (float)(configListItem5.getHeight() + 2), mouseX, mouseY)
                   && mouseButton == 0) {
                   this.selectedConfigName = configListItem5.getSelectionKey();
+                  this.selectedOnlineConfigName = null;
                   this.dragCandidateKey = configListItem5.getSelectionKey();
                   this.dragStartX = mouseX;
                   this.dragStartY = mouseY;
@@ -975,9 +1023,16 @@ public class ConfigSystemPanel extends ClickGuiWindow {
             }
          }
 
-         if (this.isMouseWithinBounds(this.getX() + this.cornerRadius, this.getY() + 90, this.getX() + n - 3, this.getY() + this.getHeight() - this.cornerRadius, mouseX + this.getX(), mouseY + this.getY())) {
+         if (mouseButton == 0
+            && this.isMouseWithinBounds(this.getX() + this.cornerRadius, this.getY() + 90, this.getX() + n - 3, this.getY() + this.getHeight() - this.cornerRadius, mouseX + this.getX(), mouseY + this.getY())) {
             for (AbstractConfigListItem onlineConfig : this.onlineConfigs) {
-               onlineConfig.mouseClicked(mouseX, mouseY, mouseButton);
+               if (onlineConfig.getFontRenderer() != null
+                  && RenderUtil.isHovered((float)(onlineConfig.getX() - 5), (float)onlineConfig.getY(), (float)((int)(onlineConfig.getFontRenderer().getStringWidth(onlineConfig.getDisplayName()) + 10.0F)), (float)(onlineConfig.getHeight() + 2), mouseX, mouseY)) {
+                  this.selectedOnlineConfigName = onlineConfig.getConfigName();
+                  this.selectedConfigName = null;
+                  this.copyOnlineConfigToLocal(onlineConfig);
+                  break;
+               }
             }
          }
       }

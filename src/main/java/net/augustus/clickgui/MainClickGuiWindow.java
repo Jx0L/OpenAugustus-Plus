@@ -114,7 +114,7 @@ public class MainClickGuiWindow extends ClickGuiWindow {
 
    @Override
    public void drawWindow(int n, int n2, float f) {
-      if (this.isVisible()) {
+      if (this.isRendered()) {
          SettingVisibilityRegistry.registerAll();
          ClickGuiListener.onClickGui4();
 

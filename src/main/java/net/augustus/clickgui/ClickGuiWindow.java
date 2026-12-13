@@ -48,6 +48,74 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
    private int dragStartWindowY;
    private final IntegerProperty y;
    public int cornerRadius;
+   private float openProgress;
+   private boolean opening;
+   private boolean layoutRestorePending;
+   private long lastAnimationTime = System.currentTimeMillis();
+
+   public void updateOpenAnimation(boolean screenClosing) {
+      long now = System.currentTimeMillis();
+      float elapsed = (float)Math.min(50L, now - this.lastAnimationTime);
+      this.lastAnimationTime = now;
+      ClickGui clickGui = ClientManagers.moduleManager.clickGui;
+      this.opening = this.isVisible() && !screenClosing;
+      if (!clickGui.animation.getValue()) {
+         this.openProgress = this.opening ? 1.0F : 0.0F;
+      } else if (this.opening) {
+         this.openProgress = Math.min(1.0F, this.openProgress + elapsed / (float)Math.max(1.0, clickGui.animationOpenDuration.getValue()));
+      } else {
+         this.openProgress = Math.max(0.0F, this.openProgress - elapsed / (float)Math.max(1.0, clickGui.animationCloseDuration.getValue()));
+      }
+
+      if (this.layoutRestorePending && !this.isVisible() && this.openProgress <= 0.0F) {
+         this.restoreWindowLayout();
+      }
+   }
+
+   public void restartOpenAnimation() {
+      this.openProgress = 0.0F;
+      this.lastAnimationTime = System.currentTimeMillis();
+   }
+
+   public boolean isRendered() {
+      return this.isVisible() || this.openProgress > 0.0F;
+   }
+
+   public boolean isAnimating() {
+      return this.openProgress < 1.0F;
+   }
+
+   public float getFadeAlpha() {
+      return ClientManagers.moduleManager.clickGui.animationFade.getValue() ? easeFade(this.openProgress, this.opening) : 1.0F;
+   }
+
+   public static float easeFade(float progress, boolean opening) {
+      if (progress >= 1.0F) {
+         return 1.0F;
+      }
+
+      float inverse = 1.0F - progress;
+      return opening ? 1.0F - inverse * inverse * inverse : progress;
+   }
+
+   private int getAnimationOffset() {
+      if (this.openProgress >= 1.0F || ClientManagers.moduleManager == null || ClientManagers.moduleManager.clickGui == null) {
+         return 0;
+      }
+
+      float inverse = 1.0F - this.openProgress;
+      float remaining = this.opening ? inverse * inverse * inverse * inverse * inverse : inverse * inverse;
+      return -Math.round((float)ClientManagers.moduleManager.clickGui.animationDistance.getValue() * remaining);
+   }
+
+   private void restoreWindowLayout() {
+      this.layoutRestorePending = false;
+      this.setFullScreen(false);
+      this.setWidth(this.getWindowWidth());
+      this.setHeight(this.getWindowHeight());
+      this.setX(this.getWindowX());
+      this.setY(this.getWindowY());
+   }
 
    public void setHeight(int n) {
       IntegerProperty height2 = this.height;
@@ -91,7 +159,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
    }
 
    public void drawWindow(int n, int n2, float f) {
-      if (this.isVisible()) {
+      if (this.isRendered()) {
          ScaledResolution sr = new ScaledResolution(mc);
          GL11.glPushMatrix();
          GL11.glScaled(1.0 / (double)sr.getScaleFactor(), 1.0 / (double)sr.getScaleFactor(), 1.0);
@@ -103,7 +171,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
                this.setX(n - (this.dragStartMouseX - this.dragStartWindowX));
                this.setY(n2 - (this.dragStartMouseY - this.dragStartWindowY));
                this.setWindowX(this.getX());
-               this.setWindowY(this.getY());
+               this.setWindowY(this.getRawY());
             }
 
             if (this.resizing) {
@@ -117,7 +185,8 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
          n2 -= this.getY();
          GL11.glTranslatef((float)this.getX(), (float)this.getY(), 0.0F);
          float radius = this.frameRadius();
-         BlurShadowManager.enableOneShotPass(ClientManagers.moduleManager.clickGui.clickGui.isBlurActive(), clickGui.clickGui.isShadowActive());
+         boolean settled = !this.isAnimating();
+         BlurShadowManager.enableOneShotPass(settled && clickGui.clickGui.isBlurActive(), settled && clickGui.clickGui.isShadowActive());
          int colorInt = clickGui.backgroundColor.getColorInt((byte)0);
          BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderBackgroundPass(colorInt, clickGui, shaderRenderPass));
          int colorInt2 = clickGui.headerColor.getColorInt((byte)0);
@@ -218,6 +287,10 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
    }
 
    public int getY() {
+      return this.getRawY() + this.getAnimationOffset();
+   }
+
+   public int getRawY() {
       return (Integer)this.y.getValue();
    }
 
@@ -239,13 +312,22 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       return (Integer)this.x.getValue();
    }
 
+   private void saveWindowedLayout() {
+      if (!this.isFullScreen()) {
+         this.setWindowWidth(this.getWidth());
+         this.setWindowHeight(this.getHeight());
+         this.setWindowX(this.getX());
+         this.setWindowY(this.getRawY());
+      }
+   }
+
    public void closeWindow() {
+      this.saveWindowedLayout();
       this.setVisible(false);
-      this.setFullScreen(false);
-      this.setWidth(this.getWindowWidth());
-      this.setHeight(this.getWindowHeight());
-      this.setX(this.getWindowX());
-      this.setY(this.getWindowY());
+      this.layoutRestorePending = true;
+      if (this.openProgress <= 0.0F) {
+         this.restoreWindowLayout();
+      }
    }
 
    public boolean isMouseOver(int n, int n2, int n3, int n4, int n5, int n6) {
@@ -314,6 +396,14 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
    }
 
    public void setVisible(boolean flag) {
+      if (flag && this.layoutRestorePending) {
+         if (this.openProgress > 0.0F) {
+            this.layoutRestorePending = false;
+         } else {
+            this.restoreWindowLayout();
+         }
+      }
+
       BooleanProperty visible2 = this.visible;
       Boolean bool = flag;
       visible2.setValue(bool);
@@ -333,7 +423,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       int dragStartMouseY3 = this.dragStartMouseY;
       this.resizing = this.isMouseOver(x2, y2, (byte)15, (byte)15, this.dragStartMouseX, dragStartMouseY3);
       this.dragStartWindowX = this.getX();
-      this.dragStartWindowY = this.getY();
+      this.dragStartWindowY = this.getRawY();
       GL11.glPushMatrix();
       GL11.glScaled(1.0 / (double)sr.getScaleFactor(), 1.0 / (double)sr.getScaleFactor(), 1.0);
       mouseX *= sr.getScaleFactor();
@@ -347,7 +437,6 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
          RenderUtil.drawTopRightRoundedRect((float)(this.getWidth() - 46), 0.0F, (float)this.getWidth(), 30.0F, (float)this.cornerRadius, 1, new Color(232, 17, 35));
          this.closeWindow();
          this.closed = true;
-         this.setFullScreen(false);
          ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
       }
 
@@ -360,6 +449,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
             this.setX(this.getWindowX());
             this.setY(this.getWindowY());
          } else {
+            this.saveWindowedLayout();
             this.setWidth(mc.getFramebuffer().framebufferWidth);
             this.setHeight(mc.getFramebuffer().framebufferHeight);
             this.setX((byte)0);
@@ -375,10 +465,10 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
             this.closeWindow();
             ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
          }
-
-         GL11.glPopMatrix();
-         GL11.glPopMatrix();
       }
+
+      GL11.glPopMatrix();
+      GL11.glPopMatrix();
    }
 
    public void handleKeyboardInput() throws IOException {
@@ -407,6 +497,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       this.draggingTitleBar = false;
       this.resizing = false;
       this.setFullScreen(false);
+      this.layoutRestorePending = false;
       this.setVisible(false);
       this.closed = false;
       this.title = str;
@@ -414,8 +505,8 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       float framebufferHeight = (float)mc.getFramebuffer().framebufferHeight;
       int n = (int)(framebufferWidth / 2.0F);
       int n2 = (int)(framebufferHeight / 2.0F);
-      this.setWindowWidth(n);
-      this.setWindowHeight(n2);
+      this.setWindowWidth(this.defaultWidth);
+      this.setWindowHeight(this.defaultHeight);
       this.setWidth(this.defaultWidth);
       this.setHeight(this.defaultHeight);
       this.cornerRadius = 10;
@@ -444,9 +535,10 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
    }
 
    public void toggleWindow(String str) {
-      if (this.closed) {
+      if (this.closed && this.openProgress <= 0.0F) {
          this.resetWindow(str);
       } else {
+         this.closed = false;
          this.setVisible(!this.isVisible());
       }
    }

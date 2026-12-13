@@ -101,6 +101,9 @@ public class IrcChatPanel extends ClickGuiWindow {
       super.drawWindow(mouseX, mouseY, partialTicks);
       if (!this.isVisible()) {
          this.inputField.setFocused(false);
+      }
+
+      if (!this.isRendered()) {
          return;
       }
 

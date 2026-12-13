@@ -6,6 +6,7 @@ import net.augustus.events.listeners.GuiScaleListener;
 import net.augustus.events.listeners.RenderGuiBackgroundListener;
 import net.augustus.modules.render.ClickGui;
 import net.augustus.render.RenderUtil;
+import net.augustus.render.WindowFadeRenderer;
 import net.augustus.settings.BlurShadowSettings;
 import net.augustus.ui.UiIconResources;
 import net.augustus.ui.config.ConfigSystemPanel;
@@ -48,6 +49,9 @@ public class ClickGuiScreen extends GuiScreen {
    private final String[] dockTitles;
    private final ResourceLocation[] dockIcons;
    private final List<ClickGuiWindow> windowOrder;
+   private boolean closingScreen;
+   private float screenProgress;
+   private long lastScreenAnimationTime = System.currentTimeMillis();
 
    private boolean isMouseOver(int n, int n2, int n3, int n4, int n5, int n6) {
       return n5 >= n && n6 >= n2 && n5 < n + n3 && n6 < n2 + n4;
@@ -84,16 +88,6 @@ public class ClickGuiScreen extends GuiScreen {
          this.windowOrder.remove(window);
          this.windowOrder.add(window);
       }
-   }
-
-   private boolean isAnyWindowFullScreen() {
-      for (ClickGuiWindow window : this.dockWindows) {
-         if (window.isFullScreen()) {
-            return true;
-         }
-      }
-
-      return false;
    }
 
    private boolean isAnyVisibleWindowFullScreen() {
@@ -147,13 +141,25 @@ public class ClickGuiScreen extends GuiScreen {
 
    @Override
    public void keyTyped(char typedChar, int keyCode) throws IOException {
+      if (this.closingScreen) {
+         if (keyCode == 1) {
+            this.finishClose();
+         }
+
+         return;
+      }
+
       if (this.ircPanel.isInputFocused()) {
          this.ircPanel.keyTyped(typedChar, keyCode);
          return;
       }
 
       if ((!this.mainWindow.selectedModule.isBindingKey() || keyCode != 1) && (keyCode != 28 && keyCode != 156 && keyCode != 1 || !this.mainWindow.getSettingsPanel().isAnySettingFocused())) {
-         super.keyTyped(typedChar, keyCode);
+         if (keyCode == 1 && ClientManagers.moduleManager.clickGui.animation.getValue()) {
+            this.closingScreen = true;
+         } else {
+            super.keyTyped(typedChar, keyCode);
+         }
       }
 
       this.mainWindow.keyTyped(typedChar, keyCode);
@@ -178,7 +184,7 @@ public class ClickGuiScreen extends GuiScreen {
       this.allowUserInput = true;
       boolean offScreen = false;
       for (ClickGuiWindow window : this.dockWindows) {
-         if (window.getX() < 0 || window.getY() < 0) {
+         if (window.getX() < 0 || window.getRawY() < 0) {
             offScreen = true;
          }
       }
@@ -191,61 +197,121 @@ public class ClickGuiScreen extends GuiScreen {
          this.ircPanel.setVisible(false);
       }
 
+      for (ClickGuiWindow window : this.dockWindows) {
+         window.restartOpenAnimation();
+      }
+
+      this.closingScreen = false;
+      this.screenProgress = 0.0F;
+      this.lastScreenAnimationTime = System.currentTimeMillis();
       this.activeWindow = null;
       GuiScreen.NO_TOGGLE_SCREENS.add(Minecraft.getMinecraft().currentScreen);
    }
 
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+      this.updateScreenAnimation();
+      if (this.closingScreen && this.screenProgress <= 0.0F) {
+         this.finishClose();
+         return;
+      }
+
       this.glStateSaver2.setAlpha(false);
       TextFieldComponent.anyFieldFocused = false;
       BlurShadowManager.disableGuiLayer();
       ScaledResolution sr = new ScaledResolution(this.mc);
       boolean anyVisible = false;
       for (ClickGuiWindow window : this.dockWindows) {
-         anyVisible |= window.isVisible();
+         window.updateOpenAnimation(this.closingScreen);
+         anyVisible |= window.isRendered();
       }
 
       if (anyVisible) {
          RenderGuiBackgroundListener.onRenderGuiBackground2(this);
       }
 
-      GlStateManager.pushMatrix();
-      GlStateManager.scale(1.0 / (double)sr.getScaleFactor(), 1.0 / (double)sr.getScaleFactor(), 1.0);
       int n = mouseX;
       int n2 = mouseY;
-      mouseX *= sr.getScaleFactor();
-      mouseY *= sr.getScaleFactor();
+      int scaledMouseX = mouseX * sr.getScaleFactor();
+      int scaledMouseY = mouseY * sr.getScaleFactor();
       this.framebufferWidth = this.mc.getFramebuffer().framebufferWidth;
       this.framebufferHeight = this.mc.getFramebuffer().framebufferHeight;
       this.centerX = (int)((float)this.framebufferWidth / 2.0F);
       this.centerY = (int)((float)this.framebufferHeight / 2.0F);
-      if (!this.isAnyWindowFullScreen()) {
-         int hovered = this.isOverOpenWindow(mouseX, mouseY) ? -1 : this.getDockButtonAt(mouseX, mouseY);
-         if (ClientManagers.moduleManager.clickGui.isClassicStyle()) {
-            this.drawClassicDock(DOCK_PADDING, hovered);
-         } else {
-            this.drawModernDock(hovered);
-         }
-
-         for (int i = 0; i < this.dockWindows.length; i++) {
-            int iconX = (this.getSlotLeft(i) + this.getSlotRight(i) - DOCK_ICON_SIZE) / 2;
-            UiIconResources.drawIcon(this.dockIcons[i], iconX, (byte)2, DOCK_ICON_SIZE, DOCK_ICON_SIZE, 1.0);
-         }
+      if (!this.isAnyVisibleWindowFullScreen()) {
+         float dockAlpha = ClientManagers.moduleManager.clickGui.animationFade.getValue() ? ClickGuiWindow.easeFade(this.screenProgress, !this.closingScreen) : 1.0F;
+         WindowFadeRenderer.render(
+            dockAlpha,
+            this.getDockLeft(),
+            0,
+            this.getDockRight() - this.getDockLeft(),
+            DOCK_HEIGHT + DOCK_PADDING + 2,
+            () -> this.drawDock(sr, scaledMouseX, scaledMouseY)
+         );
       }
 
-      GlStateManager.popMatrix();
-      if (this.activeWindow != null && this.activeWindow.isFullScreen()) {
-         this.activeWindow.drawWindow(n, n2, partialTicks);
+      if (this.activeWindow != null && this.activeWindow.isFullScreen() && this.activeWindow.isVisible()) {
+         this.drawAnimatedWindow(this.activeWindow, n, n2, partialTicks);
       } else {
          for (ClickGuiWindow window : new ArrayList<>(this.windowOrder)) {
-            window.drawWindow(n, n2, partialTicks);
+            this.drawAnimatedWindow(window, n, n2, partialTicks);
          }
       }
 
       BlurShadowManager.enableGuiLayer();
       this.glStateSaver2.restoreAlpha();
       super.drawScreen(n, n2, partialTicks);
+   }
+
+   private void drawDock(ScaledResolution sr, int mouseX, int mouseY) {
+      GlStateManager.pushMatrix();
+      GlStateManager.scale(1.0 / (double)sr.getScaleFactor(), 1.0 / (double)sr.getScaleFactor(), 1.0);
+      int hovered = this.closingScreen || this.isOverOpenWindow(mouseX, mouseY) ? -1 : this.getDockButtonAt(mouseX, mouseY);
+      if (ClientManagers.moduleManager.clickGui.isClassicStyle()) {
+         this.drawClassicDock(DOCK_PADDING, hovered);
+      } else {
+         this.drawModernDock(hovered);
+      }
+
+      for (int i = 0; i < this.dockWindows.length; i++) {
+         int iconX = (this.getSlotLeft(i) + this.getSlotRight(i) - DOCK_ICON_SIZE) / 2;
+         UiIconResources.drawIcon(this.dockIcons[i], iconX, (DOCK_HEIGHT + DOCK_PADDING - DOCK_ICON_SIZE) / 2, DOCK_ICON_SIZE, DOCK_ICON_SIZE, 1.0);
+      }
+
+      GlStateManager.popMatrix();
+   }
+
+   private void updateScreenAnimation() {
+      long now = System.currentTimeMillis();
+      float elapsed = (float)Math.min(50L, now - this.lastScreenAnimationTime);
+      this.lastScreenAnimationTime = now;
+      ClickGui clickGui = ClientManagers.moduleManager.clickGui;
+      if (!clickGui.animation.getValue()) {
+         this.screenProgress = this.closingScreen ? 0.0F : 1.0F;
+      } else if (this.closingScreen) {
+         this.screenProgress = Math.max(0.0F, this.screenProgress - elapsed / (float)Math.max(1.0, clickGui.animationCloseDuration.getValue()));
+      } else {
+         this.screenProgress = Math.min(1.0F, this.screenProgress + elapsed / (float)Math.max(1.0, clickGui.animationOpenDuration.getValue()));
+      }
+   }
+
+   private void finishClose() {
+      this.closingScreen = false;
+      this.mc.displayGuiScreen(this.parentScreen);
+      if (this.mc.currentScreen == null) {
+         this.mc.setIngameFocus();
+      }
+   }
+
+   private void drawAnimatedWindow(ClickGuiWindow window, int mouseX, int mouseY, float partialTicks) {
+      if (!window.isRendered() || !window.isAnimating()) {
+         window.drawWindow(mouseX, mouseY, partialTicks);
+         return;
+      }
+
+      WindowFadeRenderer.render(
+         window.getFadeAlpha(), window.getX(), window.getY(), window.getWidth(), window.getHeight(), () -> window.drawWindow(mouseX, mouseY, partialTicks)
+      );
    }
 
    @Override
@@ -275,7 +341,8 @@ public class ClickGuiScreen extends GuiScreen {
    private void drawClassicDock(int n, int hovered) {
       ClickGui clickGui = ClientManagers.moduleManager.clickGui;
       int alpha = MathHelper.clamp_int((int)clickGui.alpha.getValue(), 0, 255);
-      BlurShadowManager.enableOneShotPass(clickGui.clickGui.isBlurActive(), clickGui.clickGui.isShadowActive());
+      boolean settled = this.screenProgress >= 1.0F && !this.closingScreen;
+      BlurShadowManager.enableOneShotPass(settled && clickGui.clickGui.isBlurActive(), settled && clickGui.clickGui.isShadowActive());
       BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderDockBackgroundPass(n, shaderRenderPass));
       if (hovered >= 0) {
          boolean first = hovered == 0;
@@ -312,6 +379,10 @@ public class ClickGuiScreen extends GuiScreen {
 
    @Override
    public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
+      if (this.closingScreen) {
+         return;
+      }
+
       super.mouseClicked(mouseX, mouseY, mouseButton);
       int n = mouseX;
       int n2 = mouseY;

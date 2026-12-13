@@ -31,6 +31,11 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
    public final BooleanValue openInInventory;
    public final BlurShadowSettings clickGui;
    public final BooleanValue outline;
+   public final BooleanValue animation;
+   public final BooleanValue animationFade;
+   public final DoubleValue animationOpenDuration;
+   public final DoubleValue animationCloseDuration;
+   public final DoubleValue animationDistance;
    public final DoubleValue alpha;
    public final DoubleValue dynamicKeyTime;
    public final StringValue descriptions;
@@ -61,6 +66,11 @@ public class ClickGui extends Module implements DownloadTerrainListener, TickLis
       this.openInInventory = new BooleanValue(this, "OpenInInventory", true);
       this.clickGui = new BlurShadowSettings(this, "ClickGui").withCustomShadowColor(Color.black);
       this.outline = new BooleanValue(this, "Outline", true);
+      this.animation = new BooleanValue(this, "Animation", true);
+      this.animationFade = (BooleanValue)new BooleanValue(this, "Fade", true).withVisibility(() -> this.animation.getValue());
+      this.animationOpenDuration = (DoubleValue)new DoubleValue(this, "OpenDuration", 380.0, 50.0, 1500.0, 0).withVisibility(() -> this.animation.getValue());
+      this.animationCloseDuration = (DoubleValue)new DoubleValue(this, "CloseDuration", 160.0, 50.0, 1500.0, 0).withVisibility(() -> this.animation.getValue());
+      this.animationDistance = (DoubleValue)new DoubleValue(this, "AnimationDistance", 20.0, 0.0, 100.0, 0).withVisibility(() -> this.animation.getValue());
       this.alpha = new DoubleValue(this, "Alpha", 200.0, 0.0, 255.0, 0);
       this.dynamicKeyTime = new DoubleValue(this, "DynamicKeyTime", 500.0, 0.0, 2000.0, 0);
       StringValue booleansSetting2 = new StringValue(this, "Descriptions", "Default", new String[]{"Default"});
