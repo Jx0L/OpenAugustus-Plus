@@ -16,6 +16,8 @@ import org.lwjgl.opengl.GL11;
 
 public class ModelRenderer extends Module implements TickListener {
    public final BooleanValue renderArmor;
+   public final BooleanValue hideMyCape;
+   public final BooleanValue hidePlayersCape;
    private final MultiOptionSetting targets;
    private boolean modelLoadPending;
 
@@ -23,6 +25,10 @@ public class ModelRenderer extends Module implements TickListener {
        super("ModelRenderer", "ModellZeichner", new Color(255, 234, 140), Categorys.RENDER);
       this.renderArmor = new BooleanValue(this, "RenderArmor", false);
       this.targets = new MultiOptionSetting(this, "Targets", ModelRendererTargetOption.values());
+      this.hideMyCape = (BooleanValue)new BooleanValue(this, "HideMyCape", false)
+         .withVisibility(() -> ModelRendererTargetOption.ME.isSelected());
+      this.hidePlayersCape = (BooleanValue)new BooleanValue(this, "HidePlayersCape", false)
+         .withVisibility(() -> ModelRendererTargetOption.PLAYERS.isSelected());
       this.modelLoadPending = false;
    }
 
@@ -55,6 +61,16 @@ public class ModelRenderer extends Module implements TickListener {
          return false;
       } else {
          return entity instanceof EntityPlayerSP && ModelRendererTargetOption.ME.isSelected() ? true : ModelRendererTargetOption.PLAYERS.isSelected();
+      }
+   }
+
+   public boolean shouldHideCape(EntityPlayer player) {
+      if (!this.isToggled()) {
+         return false;
+      } else if (player == mc.thePlayer) {
+         return ModelRendererTargetOption.ME.isSelected() && this.hideMyCape.getValue();
+      } else {
+         return ModelRendererTargetOption.PLAYERS.isSelected() && this.hidePlayersCape.getValue();
       }
    }
 

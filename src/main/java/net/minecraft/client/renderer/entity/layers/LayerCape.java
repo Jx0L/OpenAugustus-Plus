@@ -22,6 +22,10 @@ public class LayerCape implements LayerRenderer {
    }
 
    public void doRenderLayer(AbstractClientPlayer clientPlayer, float f, float f2, float f3, float f4, float f5, float f6, float f7) {
+      if (ClientManagers.moduleManager.modelRenderer.shouldHideCape(clientPlayer)) {
+         return;
+      }
+
       if (!ClientManagers.moduleManager.child.isToggled() || !ClientManagers.moduleManager.child.removeCapes.getValue()) {
          boolean flag = clientPlayer.getName().equals(Minecraft.getMinecraft().thePlayer.getName()) && ClientManagers.moduleManager.customCape.isToggled();
          if (clientPlayer.hasPlayerInfo() && !clientPlayer.isInvisible() && (clientPlayer.isWearing(EnumPlayerModelParts.CAPE) && clientPlayer.getLocationCape() != null || flag)) {
