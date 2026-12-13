@@ -26,6 +26,7 @@ import net.augustus.modules.modes.speed.VerusSpeedMode;
 import net.augustus.modules.modes.speed.MotionSpeedMode;
 import net.augustus.modules.modes.speed.VerusLowHopSpeedMode;
 import net.augustus.modules.modes.speed.MatrixSpeedMode;
+import net.augustus.modules.modes.speed.Matrix7SpeedMode;
 import net.augustus.utils.file.DirectoryWatcher;
 import net.augustus.modules.modes.speed.VulcanYPortSpeedMode;
 import net.augustus.modules.modes.speed.OldMineplexSpeedMode;
@@ -150,6 +151,7 @@ public class Speed
       this.registerMode(new OldMineplexSpeedMode("OldMineplex", this));
       this.registerMode(new OldMatrixSpeedMode("OldMatrix", this));
       this.registerMode(new MatrixSpeedMode("Matrix", this));
+      this.registerMode(new Matrix7SpeedMode("Matrix7", this));
       this.registerMode(new OldMinemoraSpeedMode("OldMinemora", this));
       this.registerMode(new OldNCPSpeedMode("OldNCP", this));
       this.registerMode(new CubeCraftSpeedMode("CubeCraft", this));
