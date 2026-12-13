@@ -22,13 +22,22 @@ import net.augustus.utils.file.DirectoryWatcher;
 import java.awt.Desktop;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
@@ -65,15 +74,57 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    // so holding on to the item object made the highlight silently disappear after such a rebuild.
    private volatile String selectedConfigName;
    private static final float SAVE_BUTTON_WIDTH;
+   private static final Comparator<File> LOCAL_ENTRY_ORDER = Comparator.<File>comparingInt(file -> file.isDirectory() ? 0 : 1)
+      .thenComparing(file -> file.getName().toLowerCase());
+   private static final int ROW_HEIGHT = 25;
+   private static final int TREE_INDENT = 22;
+   private static final int MAX_FOLDER_DEPTH = 16;
+   private static final float FOLDER_ANIMATION_MS = 180.0F;
+   private final Set<String> expandedFolders = ConcurrentHashMap.newKeySet();
+   private final Map<String, Float> folderAnimation = new ConcurrentHashMap<>();
+   private long lastAnimationTime = System.currentTimeMillis();
+   private volatile List<VisibleRow> visibleLocalRows = new ArrayList<>();
+   private static final int DRAG_THRESHOLD = 8;
+   private String dragCandidateKey;
+   private int dragStartX;
+   private int dragStartY;
+   private boolean draggingEntry;
+
+   private static final class VisibleRow {
+      private final AbstractConfigListItem item;
+      private final float top;
+      private final float bottom;
+
+      private VisibleRow(AbstractConfigListItem item, float top, float bottom) {
+         this.item = item;
+         this.top = top;
+         this.bottom = bottom;
+      }
+   }
+
+   private static final class FolderBlock {
+      private final int depth;
+      private final float end;
+      private final float clipBottom;
+
+      private FolderBlock(int depth, float end, float clipBottom) {
+         this.depth = depth;
+         this.end = end;
+         this.clipBottom = clipBottom;
+      }
+   }
 
    private AbstractConfigListItem getSelectedConfig() {
-      String name = this.selectedConfigName;
+      return this.findLocalEntry(this.selectedConfigName);
+   }
+
+   private AbstractConfigListItem findLocalEntry(String name) {
       if (name == null) {
          return null;
       }
 
       for (AbstractConfigListItem item : this.userConfigs) {
-         if (item.getConfigName().equals(name)) {
+         if (item.getSelectionKey().equals(name)) {
             return item;
          }
       }
@@ -81,22 +132,299 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       return null;
    }
 
-   private void scanLocalConfigDirectory() {
-      this.userConfigs.clear();
+   private static File getFolderDirectory(String folder) {
+      return folder.isEmpty() ? new File(CONFIGS_DIRECTORY) : new File(CONFIGS_DIRECTORY, folder);
+   }
 
-      try {
-         File[] files = new File(CONFIGS_DIRECTORY).listFiles(file2 -> {
-            return !file2.isDirectory() && file2.getName().endsWith(".json");
-         });
-         if (files != null) {
-            for (File file3 : files) {
-               this.loadLocalConfigEntry(file3);
-            }
-         }
-      } catch (Exception e) {
+   private static String getFolderSubDirectory(String folder) {
+      return folder.isEmpty() ? "configs" : "configs" + File.separator + folder;
+   }
+
+   public String getTargetFolder() {
+      AbstractConfigListItem selected = this.getSelectedConfig();
+      if (selected == null) {
+         return "";
       }
 
-      this.mergeAndSortUserConfigs();
+      return selected instanceof FolderListItem ? ((FolderListItem)selected).getFolderPath() : selected.getParentFolder();
+   }
+
+   public File getTargetDirectory() {
+      return getFolderDirectory(this.getTargetFolder());
+   }
+
+   public String getTargetSubDirectory() {
+      return getFolderSubDirectory(this.getTargetFolder());
+   }
+
+   public void refreshLocalConfigs() {
+      this.scanLocalConfigDirectory();
+   }
+
+   public void expandFolder(String folder) {
+      while (!folder.isEmpty()) {
+         this.expandedFolders.add(folder);
+         int index = folder.lastIndexOf(File.separatorChar);
+         folder = index < 0 ? "" : folder.substring(0, index);
+      }
+   }
+
+   private void toggleFolder(String folder) {
+      if (!this.expandedFolders.remove(folder)) {
+         this.expandedFolders.add(folder);
+      }
+
+      ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
+   }
+
+   private String getDropTargetFolder(int mouseX, int mouseY, int columnWidth) {
+      if (mouseX < columnWidth + 3 || mouseX > columnWidth * 2 - 3 || mouseY < 90 || mouseY > this.getHeight() - this.cornerRadius) {
+         return null;
+      }
+
+      for (VisibleRow row : this.visibleLocalRows) {
+         if ((float)mouseY >= row.top && (float)mouseY < row.bottom) {
+            return row.item instanceof FolderListItem ? ((FolderListItem)row.item).getFolderPath() : row.item.getParentFolder();
+         }
+      }
+
+      return "";
+   }
+
+   private static boolean canMoveInto(AbstractConfigListItem item, String targetFolder) {
+      if (targetFolder == null || targetFolder.equals(item.getParentFolder())) {
+         return false;
+      }
+
+      if (item instanceof FolderListItem) {
+         String path = ((FolderListItem)item).getFolderPath();
+         return !targetFolder.equals(path) && !targetFolder.startsWith(path + File.separator);
+      }
+
+      return true;
+   }
+
+   private void moveLocalEntry(AbstractConfigListItem item, String targetFolder) {
+      boolean isFolder = item.isFolder();
+      String name = item.getConfigName();
+      String fileName = isFolder ? name : name + ".json";
+      File source = new File(getFolderDirectory(item.getParentFolder()), fileName);
+      File destination = new File(getFolderDirectory(targetFolder), fileName);
+      String targetName = targetFolder.isEmpty() ? "MyConfigs" : targetFolder.replace(File.separatorChar, '/');
+      if (destination.exists()) {
+         notifyConfigStatus("§c" + name + " §7already exists in §c" + targetName, NotificationLevel.ERROR);
+         return;
+      }
+
+      try {
+         Files.move(source.toPath(), destination.toPath());
+      } catch (IOException e) {
+         notifyConfigStatus("Failed to move: §c" + name, NotificationLevel.ERROR);
+         return;
+      }
+
+      if (isFolder) {
+         String newPath = targetFolder.isEmpty() ? name : targetFolder + File.separator + name;
+         this.renameFolderState(((FolderListItem)item).getFolderPath(), newPath);
+      }
+
+      this.expandFolder(targetFolder);
+      this.selectedConfigName = (isFolder ? "/" : "") + (targetFolder.isEmpty() ? "" : targetFolder + File.separator) + name;
+      ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+      notifyConfigStatus((isFolder ? "Folder" : "Config") + " moved: §c" + name + " §7-> §c" + targetName, NotificationLevel.INFO);
+      this.scanLocalConfigDirectory();
+   }
+
+   private void renameFolderState(String oldPath, String newPath) {
+      String prefix = oldPath + File.separator;
+      for (String folder : new ArrayList<>(this.expandedFolders)) {
+         if (folder.equals(oldPath) || folder.startsWith(prefix)) {
+            this.expandedFolders.remove(folder);
+            this.expandedFolders.add(newPath + folder.substring(oldPath.length()));
+         }
+      }
+
+      for (String folder : new ArrayList<>(this.folderAnimation.keySet())) {
+         if (folder.equals(oldPath) || folder.startsWith(prefix)) {
+            Float progress = this.folderAnimation.remove(folder);
+            if (progress != null) {
+               this.folderAnimation.put(newPath + folder.substring(oldPath.length()), progress);
+            }
+         }
+      }
+   }
+
+   private void renderDragOverlay(int columnWidth, int mouseX, int mouseY, int highlightColor, int textColor) {
+      AbstractConfigListItem item = this.draggingEntry ? this.findLocalEntry(this.dragCandidateKey) : null;
+      if (item == null) {
+         return;
+      }
+
+      String target = this.getDropTargetFolder(mouseX, mouseY, columnWidth);
+      if (canMoveInto(item, target)) {
+         int color = highlightColor & 16777215 | 1342177280;
+         if (target.isEmpty()) {
+            RenderUtil.drawRect3(columnWidth + 3, 90, columnWidth * 2 - 3, this.getHeight() - this.cornerRadius, color & 16777215 | 536870912);
+         } else {
+            for (VisibleRow row : this.visibleLocalRows) {
+               if (row.item instanceof FolderListItem && ((FolderListItem)row.item).getFolderPath().equals(target)) {
+                  RenderUtil.drawRect3(columnWidth + 3, (int)row.top, columnWidth * 2 - 3, (int)row.bottom, color);
+               }
+            }
+         }
+      }
+
+      this.itemFont.drawString(item.getDisplayName(), (double)(mouseX + 12), (double)(mouseY + 4), textColor);
+   }
+
+   private float getFolderOpenFactor(String folder) {
+      float progress = this.folderAnimation.getOrDefault(folder, 0.0F);
+      return progress * progress * (3.0F - 2.0F * progress);
+   }
+
+   private void updateFolderAnimations(List<AbstractConfigListItem> items) {
+      long now = System.currentTimeMillis();
+      float step = (float)Math.min(100L, now - this.lastAnimationTime) / FOLDER_ANIMATION_MS;
+      this.lastAnimationTime = now;
+
+      for (AbstractConfigListItem item : items) {
+         if (item instanceof FolderListItem) {
+            String path = ((FolderListItem)item).getFolderPath();
+            float target = this.expandedFolders.contains(path) ? 1.0F : 0.0F;
+            float progress = this.folderAnimation.getOrDefault(path, 0.0F);
+            progress = target > progress ? Math.min(target, progress + step) : Math.max(target, progress - step);
+            this.folderAnimation.put(path, progress);
+         }
+      }
+   }
+
+   private int renderLocalConfigTree(int columnWidth, int mouseX, int mouseY) {
+      int columnLeft = this.getX() + columnWidth + 3;
+      int columnRight = this.getX() + columnWidth * 2 - 3;
+      float columnTop = 90.0F;
+      float columnBottom = (float)(this.getHeight() - this.cornerRadius);
+      List<AbstractConfigListItem> items = new ArrayList<>(this.userConfigs);
+      this.updateFolderAnimations(items);
+
+      Map<String, Float> contentHeights = new HashMap<>();
+      for (int i = items.size() - 1; i >= 0; i--) {
+         AbstractConfigListItem item = items.get(i);
+         float height = (float)ROW_HEIGHT;
+         if (item instanceof FolderListItem) {
+            String path = ((FolderListItem)item).getFolderPath();
+            height += this.getFolderOpenFactor(path) * contentHeights.getOrDefault(path, 0.0F);
+         }
+
+         contentHeights.merge(item.getParentFolder(), height, Float::sum);
+      }
+
+      List<VisibleRow> rows = new ArrayList<>();
+      Deque<FolderBlock> blocks = new ArrayDeque<>();
+      float startY = columnTop + (float)this.userConfigsScrollOffset;
+      float y = startY;
+      int fontHeight = (int)this.itemFont.getFontHeight();
+
+      for (AbstractConfigListItem item : items) {
+         while (!blocks.isEmpty() && blocks.peek().depth >= item.getDepth()) {
+            y = blocks.pop().end;
+         }
+
+         float clipBottom = blocks.isEmpty() ? columnBottom : blocks.peek().clipBottom;
+         float visibleTop = Math.max(y, columnTop);
+         float visibleBottom = Math.min(y + (float)ROW_HEIGHT, clipBottom);
+         if (visibleBottom > visibleTop) {
+            RenderUtil.scissorRectScaled(
+               (float)columnLeft, (float)this.getY() + visibleTop, (float)columnRight, (float)this.getY() + visibleBottom, 1.0
+            );
+            int x = columnWidth + 15 + item.getDepth() * TREE_INDENT;
+            boolean selected = item.getSelectionKey().equals(this.selectedConfigName);
+            item.renderItem(x, (int)y, columnWidth - 3, fontHeight, mouseX, mouseY, this.itemFont, selected);
+            rows.add(new VisibleRow(item, visibleTop, visibleBottom));
+         }
+
+         y += (float)ROW_HEIGHT;
+         if (item instanceof FolderListItem) {
+            String path = ((FolderListItem)item).getFolderPath();
+            float end = y + this.getFolderOpenFactor(path) * contentHeights.getOrDefault(path, 0.0F);
+            blocks.push(new FolderBlock(item.getDepth(), end, Math.min(clipBottom, end)));
+         }
+      }
+
+      while (!blocks.isEmpty()) {
+         y = blocks.pop().end;
+      }
+
+      this.visibleLocalRows = rows;
+      RenderUtil.scissorRectScaled((float)columnLeft, (float)this.getY() + columnTop, (float)columnRight, (float)this.getY() + columnBottom, 1.0);
+      return (int)(y - startY);
+   }
+
+   private static boolean isValidFolderName(String name) {
+      if (name.isEmpty() || name.equals(".") || name.equals("..") || name.endsWith(".")) {
+         return false;
+      }
+
+      for (int i = 0; i < name.length(); i++) {
+         char ch = name.charAt(i);
+         if (ch < ' ' || "\\/:*?\"<>|".indexOf(ch) >= 0) {
+            return false;
+         }
+      }
+
+      return true;
+   }
+
+   public void createFolder(String name) {
+      String folderName = name.trim();
+      if (!isValidFolderName(folderName)) {
+         notifyConfigStatus("Invalid folder name: §c" + folderName, NotificationLevel.ERROR);
+         return;
+      }
+
+      String parentFolder = this.getTargetFolder();
+      File folder = new File(getFolderDirectory(parentFolder), folderName);
+      if (folder.exists()) {
+         notifyConfigStatus("Folder already exists: §c" + folderName, NotificationLevel.ERROR);
+      } else if (folder.mkdirs()) {
+         ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
+         notifyConfigStatus("Folder created: §c" + folderName, NotificationLevel.INFO);
+         this.expandFolder(parentFolder);
+         this.scanLocalConfigDirectory();
+      } else {
+         notifyConfigStatus("Failed to create folder: §c" + folderName, NotificationLevel.ERROR);
+      }
+   }
+
+   private synchronized void scanLocalConfigDirectory() {
+      List<AbstractConfigListItem> items = new ArrayList<>();
+      this.collectLocalEntries(getFolderDirectory(""), "", 0, items);
+      this.userConfigs.clear();
+      this.userConfigs.addAll(items);
+   }
+
+   private void collectLocalEntries(File directory, String folder, int depth, List<AbstractConfigListItem> items) {
+      File[] files;
+      try {
+         files = directory.listFiles();
+      } catch (Exception e) {
+         return;
+      }
+
+      if (files == null) {
+         return;
+      }
+
+      Arrays.sort(files, LOCAL_ENTRY_ORDER);
+      for (File file : files) {
+         AbstractConfigListItem item = this.createLocalEntry(file, folder);
+         if (item != null) {
+            item.setTreePosition(folder, depth);
+            items.add(item);
+            if (item instanceof FolderListItem && depth < MAX_FOLDER_DEPTH) {
+               this.collectLocalEntries(file, ((FolderListItem)item).getFolderPath(), depth + 1, items);
+            }
+         }
+      }
    }
 
    private void scanOnlineConfigDirectory() {
@@ -138,19 +466,25 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    }
 
    private void onLocalConfigFileModified(File file) {
-      this.removeConfigEntryForFile(file);
       this.loadLocalConfigEntry(file);
-      this.mergeAndSortUserConfigs();
    }
 
    private void onLocalConfigFileDeleted(Path path) {
-      this.removeConfigEntryForFile(path.toFile());
+      this.scanLocalConfigDirectory();
    }
 
    @Override
    public void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
       if (this.isVisible()) {
          super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
+         if (clickedMouseButton == 0 && this.dragCandidateKey != null && !this.draggingEntry) {
+            ScaledResolution sr = new ScaledResolution(mc);
+            int localX = mouseX * sr.getScaleFactor() - this.getX();
+            int localY = mouseY * sr.getScaleFactor() - this.getY();
+            if (Math.abs(localX - this.dragStartX) > DRAG_THRESHOLD || Math.abs(localY - this.dragStartY) > DRAG_THRESHOLD) {
+               this.draggingEntry = true;
+            }
+         }
       }
    }
 
@@ -193,26 +527,47 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       DELETE_BUTTON_SMALL_WIDTH = FontManager.consolas30.getStringWidth(str15);
    }
 
-   private void mergeAndSortUserConfigs() {
-      this.userConfigs.sort(Comparator.comparing(configListItem2 -> configListItem2.getConfigName().toLowerCase()));
-   }
-
-   private void removeConfigEntryForFile(File file) {
-      this.userConfigs
-         .stream()
-         .filter(configListItem -> configListItem.getConfigName().equals(file.getName().substring(0, file.getName().lastIndexOf("."))))
-         .findFirst()
-         .ifPresent(this.userConfigs::remove);
-      this.mergeAndSortUserConfigs();
-   }
-
    private void loadLocalConfigEntry(File file) {
+      String folder = getRelativeFolder(file.getAbsoluteFile().getParentFile());
+      AbstractConfigListItem item = folder == null || file.isDirectory() ? null : this.createLocalEntry(file, folder);
+      if (item == null) {
+         this.scanLocalConfigDirectory();
+         return;
+      }
+
+      item.setTreePosition(folder, folder.isEmpty() ? 0 : folder.split(Pattern.quote(File.separator)).length);
+      int index = -1;
+      for (int i = 0; i < this.userConfigs.size(); i++) {
+         if (this.userConfigs.get(i).getSelectionKey().equals(item.getSelectionKey())) {
+            index = i;
+            break;
+         }
+      }
+
+      if (index >= 0) {
+         this.userConfigs.set(index, item);
+      } else {
+         this.scanLocalConfigDirectory();
+      }
+   }
+
+   private static String getRelativeFolder(File directory) {
+      Path root = new File(CONFIGS_DIRECTORY).toPath().toAbsolutePath().normalize();
+      Path path = directory.toPath().toAbsolutePath().normalize();
+      return path.startsWith(root) ? root.relativize(path).toString() : null;
+   }
+
+   private AbstractConfigListItem createLocalEntry(File file, String folder) {
       String name = file.getName();
-      short s = 22191;
+      if (file.isDirectory()) {
+         String childFolder = folder.isEmpty() ? name : folder + File.separator + name;
+         return new FolderListItem(name, () -> this.toggleFolder(childFolder), this.expandedFolders::contains);
+      }
+
       if (name.endsWith(".json")) {
          try {
             String str = name.substring(0, name.length() - 5);
-            String str2 = "configs";
+            String str2 = getFolderSubDirectory(folder);
             String[] configHeaderInfo = Augustus.getInstance().getConfigManager().moduleConfigStorage.getConfigHeaderInfo(str, str2);
             String str3 = configHeaderInfo == null ? "" : configHeaderInfo[1];
             String str4 = configHeaderInfo == null ? "" : configHeaderInfo[2];
@@ -225,14 +580,15 @@ public class ConfigSystemPanel extends ClickGuiWindow {
 
             String str6 = str5;
             String str7 = configHeaderInfo != null ? (configHeaderInfo.length == 5 ? configHeaderInfo[4] : configHeaderInfo[3]) : "";
-            this.userConfigs.stream().filter(configListItem -> configListItem.getConfigName().equals(str)).findAny().ifPresent(this.userConfigs::remove);
-            this.userConfigs.add(new UserConfigListItem(str, str7, str3, str4, true, Boolean.parseBoolean(str6)));
+            return new UserConfigListItem(str, str7, str3, str4, true, Boolean.parseBoolean(str6), str2);
          } catch (Exception e) {
             if (mc.theWorld != null) {
                notifyConfigStatus("Failed to load config: " + file.getName(), NotificationLevel.ERROR);
             }
          }
       }
+
+      return null;
    }
 
    @Override
@@ -287,24 +643,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          this.onlineConfigsScrollBar.drawVerticalBar(n3 - 15, (byte)90, n3 - 5, this.getHeight() - this.cornerRadius, 90 - this.onlineConfigsScrollOffset, onlineHeight, colorInt);
          this.onlineConfigsScrollOffset = this.onlineConfigsScrollBar
             .updateScrollOffset(onlineHeight, (byte)90, this.getHeight() - this.cornerRadius, this.onlineConfigsScrollOffset, 0, (byte)90, n3, this.getHeight() - this.cornerRadius - 90, n, n2);
-         RenderUtil.scissorRectScaled(
-            (float)(this.getX() + n3 + 3),
-            (float)(this.getY() + 90),
-            (float)(this.getX() + n3 * 2 - 3),
-            (float)(this.getY() + this.getHeight() - this.cornerRadius),
-            1.0
-         );
-         int n23 = 0;
-
-         for (AbstractConfigListItem configListItem2 : this.userConfigs) {
-            int n24 = n3 - 3;
-            int n25 = (int)((float)n3 + ((float)n24 / 2.0F) - this.itemFont.getStringWidth(configListItem2.getConfigName()) / 2.0F);
-            int n26 = 90 + n23 + this.userConfigsScrollOffset;
-            n14 = (int)this.itemFont.getFontHeight();
-            boolean flag2 = configListItem2.getConfigName().equals(this.selectedConfigName);
-            configListItem2.renderItem(n25, n26, n24, n14, n, n2, this.itemFont, flag2);
-            n23 += 25;
-         }
+         int n23 = this.renderLocalConfigTree(n3, n, n2);
 
          SmoothScrollBar smoothScrollBar = this.userConfigsScrollBar;
          int n30 = n3 * 2 - 15;
@@ -419,14 +758,17 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          double d28 = d;
          headerFont8.drawString("Delete", d28, d26, hoveredColor7);
          GL11.glDisable(3089);
+         this.renderDragOverlay(n3, n, n2, colorInt, colorInt2);
          n14 = this.getWidth();
          if (this.isMouseOver((byte)0, (byte)0, n14, this.getHeight() - this.cornerRadius, n, n2)) {
             for (AbstractConfigListItem onlineConfig : this.onlineConfigs) {
                onlineConfig.renderTooltip();
             }
 
-            for (AbstractConfigListItem configListItem5 : this.userConfigs) {
-               configListItem5.renderTooltip();
+            for (VisibleRow row : this.visibleLocalRows) {
+               if ((float)n2 >= row.top && (float)n2 < row.bottom) {
+                  row.item.renderTooltip();
+               }
             }
          }
 
@@ -449,7 +791,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
       Consumer consumer = obj -> {
          this.onLocalConfigFileModified(((Path)obj).toFile());
       };
-      directoryWatcher = directoryWatcher.onCreate(consumer).onModify(consumer);
+      directoryWatcher = directoryWatcher.includeDirectories().onCreate(consumer).onModify(consumer);
       directoryWatcher.onDelete(obj2 -> this.onLocalConfigFileDeleted((Path)obj2)).register();
    }
 
@@ -457,6 +799,34 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    public void mouseReleased(int mouseX, int mouseY, int state) {
       if (this.isVisible()) {
          super.mouseReleased(mouseX, mouseY, state);
+      }
+
+      if (state != 0 || this.dragCandidateKey == null) {
+         return;
+      }
+
+      AbstractConfigListItem item = this.findLocalEntry(this.dragCandidateKey);
+      boolean dragged = this.draggingEntry;
+      this.dragCandidateKey = null;
+      this.draggingEntry = false;
+      if (item == null || !this.isVisible()) {
+         return;
+      }
+
+      if (!dragged) {
+         if (item.isFolder()) {
+            item.loadConfig();
+         }
+
+         return;
+      }
+
+      ScaledResolution sr = new ScaledResolution(mc);
+      int localX = mouseX * sr.getScaleFactor() - this.getX();
+      int localY = mouseY * sr.getScaleFactor() - this.getY();
+      String target = this.getDropTargetFolder(localX, localY, this.getWidth() / 3);
+      if (canMoveInto(item, target)) {
+         this.moveLocalEntry(item, target);
       }
    }
 
@@ -483,7 +853,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
             )) {
                System.out.println("Create");
                ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
-               mc.displayGuiScreen(new CreateConfigScreen(Augustus.getInstance().getClickGui()));
+               mc.displayGuiScreen(new CreateConfigScreen(Augustus.getInstance().getClickGui(), this));
             }
          }
 
@@ -495,8 +865,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          String str4 = "Load";
          if (RenderUtil.isHovered(f2, 82.0F, (float)((int)this.itemFont.getStringWidth(str4) + 20), (float)((int)this.itemFont.getFontHeight() + 6), mouseX, mouseY)
             && selectedConfig != null) {
-            Augustus.getInstance().getConfigManager().snapshotAll();
-            Augustus.getInstance().getConfigManager().moduleConfigStorage.loadConfig(selectedConfig.getConfigName(), "configs");
+            selectedConfig.loadConfig();
          }
 
          if (!Augustus.getInstance().isConfigEditingEnabled()) {
@@ -509,13 +878,14 @@ public class ConfigSystemPanel extends ClickGuiWindow {
             if (RenderUtil.isHovered(
                   f2, 117.0F, (float)((int)this.itemFont.getStringWidth(str8) + 20), (float)((int)this.itemFont.getFontHeight() + 6), mouseX, mouseY
                )
-               && selectedConfig != null) {
+               && selectedConfig != null
+               && !selectedConfig.isFolder()) {
                String configName2 = selectedConfig.getConfigName();
                ModuleConfigStorage moduleConfigStorage2 = Augustus.getInstance().getConfigManager().moduleConfigStorage;
                boolean isEditable = selectedConfig.isEditable();
-               moduleConfigStorage2.saveConfig(configName2, "configs", isEditable);
-               this.loadLocalConfigEntry(new File(moduleConfigStorage2.getDirectoryPath() + "configs", configName2 + ".json"));
-               this.mergeAndSortUserConfigs();
+               String parentFolder = selectedConfig.getParentFolder();
+               moduleConfigStorage2.saveConfig(configName2, getFolderSubDirectory(parentFolder), isEditable);
+               this.loadLocalConfigEntry(new File(getFolderDirectory(parentFolder), configName2 + ".json"));
             }
          }
 
@@ -529,7 +899,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
             ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE);
 
             try {
-               Desktop.getDesktop().open(new File(new File(ClientPaths.CLIENT_DIR + "/configs").getAbsolutePath()));
+               Desktop.getDesktop().open(this.getTargetDirectory().getAbsoluteFile());
             } catch (Exception e) {
                NotificationLevel error = NotificationLevel.ERROR;
                notifyConfigStatus("Error opening folder", error);
@@ -557,34 +927,50 @@ public class ConfigSystemPanel extends ClickGuiWindow {
          if (RenderUtil.isHovered(f2, f3, (float)((int)this.itemFont.getStringWidth(str19) + 20), (float)((int)this.itemFont.getFontHeight() + 6), mouseX, mouseY)
             && selectedConfig != null) {
             String configName5 = selectedConfig.getConfigName();
+            String selectionKey = selectedConfig.getSelectionKey();
+            boolean isFolder = selectedConfig.isFolder();
+            File target = new File(getFolderDirectory(selectedConfig.getParentFolder()), isFolder ? configName5 : configName5 + ".json");
             if (this.refreshFuture == null || this.refreshFuture.isDone()) {
                this.refreshFuture = CompletableFuture.runAsync(() -> {
-                  ClientFileUtil.moveToTrashOrDelete(new File(ClientPaths.CLIENT_DIR + File.separator + "configs" + File.separator + configName5 + ".json"));
-                  if (configName5.equals(this.selectedConfigName)) {
+                  ClientFileUtil.moveToTrashOrDelete(target);
+                  if (selectionKey.equals(this.selectedConfigName)) {
                      this.selectedConfigName = null;
                   }
+
+                  PacketThreadUtil.runOnMainThreadImmediate(this::scanLocalConfigDirectory);
                });
                ClientSounds.playSound(ClientSounds.AUGUSTUS_TEXTURE2);
-               notifyConfigStatus("Config moved to trash bin: §c" + configName5, NotificationLevel.ERROR);
+               notifyConfigStatus((isFolder ? "Folder" : "Config") + " moved to trash bin: §c" + configName5, NotificationLevel.ERROR);
                System.out.println("Delete");
             }
          }
 
-         for (AbstractConfigListItem configListItem5 : this.userConfigs) {
+         if (mouseButton == 0) {
+            this.dragCandidateKey = null;
+            this.draggingEntry = false;
+         }
+
+         for (VisibleRow row : this.visibleLocalRows) {
+            AbstractConfigListItem configListItem5 = row.item;
             int n24 = this.getX() + n + 3;
             n2 = this.getY() + 90;
             int n25 = this.getX() + n * 2 - 3;
             n3 = this.getY() + this.getHeight() - this.cornerRadius;
-            boolean isMouseWithinBounds = this.isMouseWithinBounds(n24, n2, n25, n3, mouseX + this.getX(), mouseY + this.getY());
+            boolean isMouseWithinBounds = this.isMouseWithinBounds(n24, n2, n25, n3, mouseX + this.getX(), mouseY + this.getY())
+               && (float)mouseY >= row.top
+               && (float)mouseY < row.bottom;
             if (isMouseWithinBounds && configListItem5.getFontRenderer() != null) {
                f2 = (float)(configListItem5.getX() - 5);
-               if (RenderUtil.isHovered(f2, (float)configListItem5.getY(), (float)((int)(configListItem5.getFontRenderer().getStringWidth(configListItem5.getConfigName()) + 10.0F)), (float)(configListItem5.getHeight() + 2), mouseX, mouseY)
+               if (RenderUtil.isHovered(f2, (float)configListItem5.getY(), (float)((int)(configListItem5.getFontRenderer().getStringWidth(configListItem5.getDisplayName()) + 10.0F)), (float)(configListItem5.getHeight() + 2), mouseX, mouseY)
                   && mouseButton == 0) {
-                  this.selectedConfigName = configListItem5.getConfigName();
+                  this.selectedConfigName = configListItem5.getSelectionKey();
+                  this.dragCandidateKey = configListItem5.getSelectionKey();
+                  this.dragStartX = mouseX;
+                  this.dragStartY = mouseY;
                }
             }
 
-            if (isMouseWithinBounds) {
+            if (isMouseWithinBounds && !configListItem5.isFolder()) {
                configListItem5.mouseClicked(mouseX, mouseY, mouseButton);
             }
          }

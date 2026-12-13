@@ -31,6 +31,8 @@ public class DirectoryWatchService {
             if (Files.isRegularFile(path3)) {
                ClientFileUtil.waitForFileStable(path3, Duration.ofMillis(300L), Duration.ofMillis(100L), Duration.ofSeconds(4L));
                DirectoryWatcher.dispatchCreate(directoryWatcher, path3);
+            } else if (DirectoryWatcher.includesDirectories(directoryWatcher) && Files.isDirectory(path3)) {
+               DirectoryWatcher.dispatchCreate(directoryWatcher, path3);
             }
          } else if (kind.equals(StandardWatchEventKinds.ENTRY_MODIFY)) {
             if (Files.isRegularFile(path3)) {

@@ -13,10 +13,20 @@ public final class DirectoryWatcher {
    private final String directoryPath;
    private Consumer onDelete;
    private Consumer onCreate = null;
+   private boolean includeDirectories = false;
 
    public DirectoryWatcher onCreate(Consumer consumer) {
       this.onCreate = consumer;
       return this;
+   }
+
+   public DirectoryWatcher includeDirectories() {
+      this.includeDirectories = true;
+      return this;
+   }
+
+   public static boolean includesDirectories(DirectoryWatcher directoryWatcher) {
+      return directoryWatcher.includeDirectories;
    }
 
    public static void dispatchDelete(DirectoryWatcher directoryWatcher, Path path) {

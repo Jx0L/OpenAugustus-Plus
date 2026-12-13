@@ -2,6 +2,7 @@ package net.augustus.clickgui;
 
 import net.augustus.Augustus;
 import net.augustus.config.ModuleConfigStorage;
+import net.augustus.ui.config.ConfigSystemPanel;
 import net.augustus.utils.ChatUtil;
 import java.io.IOException;
 import net.minecraft.client.gui.GuiButton;
@@ -11,6 +12,7 @@ import net.minecraft.client.gui.ScaledResolution;
 
 public class CreateConfigScreen extends GuiScreen {
    private GuiScreen parentScreen2;
+   private final ConfigSystemPanel configPanel;
    private boolean unprotected = true;
    private GuiTextField configNameField;
 
@@ -20,7 +22,19 @@ public class CreateConfigScreen extends GuiScreen {
          ModuleConfigStorage moduleConfigStorage = Augustus.getInstance().getConfigManager().moduleConfigStorage;
          String text = this.configNameField.getText();
          boolean unprotected2 = this.unprotected;
-         moduleConfigStorage.saveConfig(text, "configs", unprotected2);
+         String subDirectory = this.configPanel != null ? this.configPanel.getTargetSubDirectory() : "configs";
+         moduleConfigStorage.saveConfig(text, subDirectory, unprotected2);
+         this.configNameField.setText("");
+         if (this.configPanel != null) {
+            this.configPanel.expandFolder(this.configPanel.getTargetFolder());
+            this.configPanel.refreshLocalConfigs();
+         }
+      }
+   }
+
+   private void createFolder() {
+      if (this.configPanel != null && !this.configNameField.getText().trim().isEmpty()) {
+         this.configPanel.createFolder(this.configNameField.getText());
          this.configNameField.setText("");
       }
    }
@@ -43,7 +57,12 @@ public class CreateConfigScreen extends GuiScreen {
    }
 
    public CreateConfigScreen(GuiScreen screen) {
+      this(screen, null);
+   }
+
+   public CreateConfigScreen(GuiScreen screen, ConfigSystemPanel configPanel) {
       this.parentScreen2 = screen;
+      this.configPanel = configPanel;
    }
 
    @Override
@@ -72,6 +91,9 @@ public class CreateConfigScreen extends GuiScreen {
          .add(
             new GuiButton(3, sr.getScaledWidth() / 2 - 50, sr.getScaledHeight() / 2 + 35, 100, 20, this.unprotected ? "Protected: §cFalse" : "Protected: §aTrue")
          );
+      if (this.configPanel != null) {
+         this.buttonList.add(new GuiButton(4, sr.getScaledWidth() / 2 - 50, sr.getScaledHeight() / 2 + 65, 100, 20, "Create Folder"));
+      }
    }
 
    @Override
@@ -86,6 +108,11 @@ public class CreateConfigScreen extends GuiScreen {
       if (button.id == 3) {
          this.unprotected = !this.unprotected;
          button.displayString = this.unprotected ? "Protected: §cFalse" : "Protected: §aTrue";
+      }
+
+      if (button.id == 4) {
+         this.createFolder();
+         this.mc.displayGuiScreen(this.parentScreen2);
       }
    }
 

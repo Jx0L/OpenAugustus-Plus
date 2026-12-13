@@ -174,13 +174,13 @@ public class ClientFileUtil {
       com.sun.jna.platform.FileUtils instance = com.sun.jna.platform.FileUtils.getInstance();
       if (!instance.hasTrash()) {
          System.out.println("No trash bin available");
-         file.delete();
+         FileUtils.deleteQuietly(file);
       } else {
          try {
             instance.moveToTrash(new File[]{file});
          } catch (Throwable e) {
             System.out.println("Failed to move file to trash bin.");
-            file.delete();
+            FileUtils.deleteQuietly(file);
          }
       }
    }

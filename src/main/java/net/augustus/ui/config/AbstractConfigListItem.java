@@ -4,6 +4,7 @@ import net.augustus.ClientManagers;
 import net.augustus.clickgui.MainClickGuiWindow;
 import net.augustus.font.CustomFontUtil;
 import net.augustus.render.RenderUtil;
+import java.io.File;
 import java.io.IOException;
 import net.augustus.utils.TimeHelper;
 
@@ -28,12 +29,14 @@ public abstract class AbstractConfigListItem {
    private String updatedDate;
    private String configName = "";
    private int height;
+   private String parentFolder = "";
+   private int depth = 0;
 
    public void renderTooltip() {
       if (this.rendered && this.updatedDate != null && this.updatedTime != null && !this.updatedDate.isEmpty() && !this.updatedTime.isEmpty()) {
          float f = (float)(this.x - 5);
          float f2 = (float)this.y;
-         String configName2 = this.configName;
+         String configName2 = this.getDisplayName();
          boolean isHovered = RenderUtil.isHovered(
             f, f2, this.fontRenderer.getStringWidth(configName2) + 10.0F, (float)(this.height + 2), this.lastMouseX, this.lastMouseY
          );
@@ -69,7 +72,7 @@ public abstract class AbstractConfigListItem {
 
    public void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
       if (mouseButton == 0 && this.getFontRenderer() != null) {
-         if (RenderUtil.isHovered((float)(this.getX() - 5), (float)this.getY(), (float)((int)(this.getFontRenderer().getStringWidth(this.getConfigName()) + 10.0F)), (float)(this.getHeight() + 2), mouseX, mouseY)) {
+         if (RenderUtil.isHovered((float)(this.getX() - 5), (float)this.getY(), (float)((int)(this.getFontRenderer().getStringWidth(this.getDisplayName()) + 10.0F)), (float)(this.getHeight() + 2), mouseX, mouseY)) {
             if (!this.doubleClickTimer.reached2(500L)) {
                if (this.loadCooldownTimer.reached2(1000L)) {
                   this.loadCooldownTimer.reset();
@@ -92,6 +95,31 @@ public abstract class AbstractConfigListItem {
 
    public String getConfigName() {
       return this.configName;
+   }
+
+   public String getDisplayName() {
+      return this.configName;
+   }
+
+   public boolean isFolder() {
+      return false;
+   }
+
+   public String getParentFolder() {
+      return this.parentFolder;
+   }
+
+   public int getDepth() {
+      return this.depth;
+   }
+
+   public void setTreePosition(String parentFolder, int depth) {
+      this.parentFolder = parentFolder;
+      this.depth = depth;
+   }
+
+   public String getSelectionKey() {
+      return (this.isFolder() ? "/" : "") + (this.parentFolder.isEmpty() ? "" : this.parentFolder + File.separator) + this.configName;
    }
 
    public void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
@@ -145,7 +173,7 @@ public abstract class AbstractConfigListItem {
       this.height = n4;
       this.fontRenderer = customFontUtil;
       if (this.cachedNameWidth == -1) {
-         this.cachedNameWidth = (int)customFontUtil.getStringWidth(this.configName);
+         this.cachedNameWidth = (int)customFontUtil.getStringWidth(this.getDisplayName());
       }
 
       int n7;
@@ -159,7 +187,7 @@ public abstract class AbstractConfigListItem {
       int n8 = n7;
       double d = (double)n;
       double d2 = (double)n2;
-      customFontUtil.drawString(this.configName, d, d2, n8);
+      customFontUtil.drawString(this.getDisplayName(), d, d2, n8);
       this.rendered = true;
    }
 
