@@ -1,5 +1,6 @@
 package net.augustus.clickgui;
 
+import net.augustus.Augustus;
 import net.augustus.ClientManagers;
 import net.augustus.config.ClientSettingsConfigFile;
 import net.augustus.font.CustomFontUtil;
@@ -52,6 +53,64 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
    private boolean opening;
    private boolean layoutRestorePending;
    private long lastAnimationTime = System.currentTimeMillis();
+   private static long lastLayoutSaveTime;
+
+   /**
+    * Persists the window layout right away instead of waiting for a clean client shutdown. A crash
+    * or a forced close used to drop the current arrangement, which then looked like the ClickGui
+    * and Configs windows had reset their position on the next launch.
+    */
+   public static void saveLayout(boolean force) {
+      long now = System.currentTimeMillis();
+      if (!force && now - lastLayoutSaveTime < 1000L) {
+         return;
+      }
+
+      lastLayoutSaveTime = now;
+
+      try {
+         Augustus augustus = Augustus.getInstance();
+         if (augustus.getConfigManager() != null) {
+            augustus.getConfigManager().clientSettingsConfig.save();
+         }
+      } catch (Throwable e) {
+         System.err.println("[OpenAugustus] Failed to save the ClickGui window layout");
+      }
+   }
+
+   /**
+    * Keeps a window reachable when the framebuffer size, the GUI scale or the saved layout
+    * changed. Only the part that ended up outside the screen is corrected, the size and the
+    * visibility of the window are left untouched.
+    */
+   public void clampToScreen(int framebufferWidth, int framebufferHeight) {
+      if (this.isFullScreen()) {
+         return;
+      }
+
+      int width = this.getWidth() > 0 ? this.getWidth() : this.defaultWidth;
+      int height = this.getHeight() > 0 ? this.getHeight() : this.defaultHeight;
+      this.setWidth(width);
+      this.setHeight(height);
+      int clampedX;
+      int clampedY;
+      if (this.getX() < 0 && this.getRawY() < 0 && this.getWindowX() < 0 && this.getWindowY() < 0) {
+         // A brand new settings file still holds the "unplaced" defaults (negative values derived
+         // from the -1 passed to the constructor), so centre these windows once.
+         clampedX = Math.max(0, framebufferWidth / 2 - width / 2);
+         clampedY = Math.max(0, framebufferHeight / 2 - height / 2);
+      } else {
+         clampedX = Math.min(Math.max(this.getX(), 0), Math.max(0, framebufferWidth - width));
+         clampedY = Math.min(Math.max(this.getRawY(), 0), Math.max(0, framebufferHeight - height));
+      }
+
+      if (clampedX != this.getX() || clampedY != this.getRawY()) {
+         this.setX(clampedX);
+         this.setY(clampedY);
+      }
+
+      this.saveWindowedLayout();
+   }
 
    public void updateOpenAnimation(boolean screenClosing) {
       long now = System.currentTimeMillis();
@@ -528,6 +587,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
    }
 
    public void mouseReleased(int mouseX, int mouseY, int state) {
+      boolean layoutChanged = this.draggingTitleBar && this.mouseDragging || this.resizing;
       this.mouseDragging = false;
       this.draggingTitleBar = false;
       if (this.resizing) {
@@ -536,6 +596,9 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       }
 
       this.resizing = false;
+      if (layoutChanged) {
+         saveLayout(false);
+      }
    }
 
    public void openWindow() {
@@ -543,12 +606,10 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
    }
 
    public void toggleWindow(String str) {
-      if (this.closed && this.openProgress <= 0.0F) {
-         this.resetWindow(str);
-      } else {
-         this.closed = false;
-         this.setVisible(!this.isVisible());
-      }
+      // Re-opening a window from the dock used to call resetWindow(), which moved it back to the
+      // centre with the default size. Simply show it again at the layout it was closed with.
+      this.closed = false;
+      this.setVisible(!this.isVisible());
    }
 
 

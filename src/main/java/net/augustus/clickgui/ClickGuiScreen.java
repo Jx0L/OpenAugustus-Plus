@@ -183,19 +183,13 @@ public class ClickGuiScreen extends GuiScreen {
    public void initGui() {
       super.initGui();
       this.allowUserInput = true;
-      boolean offScreen = false;
+      // Only pull windows back that actually ended up outside the reachable area. Resetting every
+      // window (and closing the Configs/IRC panels) as soon as one coordinate was negative threw
+      // away the layout the user arranged every time the GUI was re-opened.
+      int framebufferWidth = Math.max(1, this.mc.getFramebuffer().framebufferWidth);
+      int framebufferHeight = Math.max(1, this.mc.getFramebuffer().framebufferHeight);
       for (ClickGuiWindow window : this.dockWindows) {
-         if (window.getX() < 0 || window.getRawY() < 0) {
-            offScreen = true;
-         }
-      }
-
-      if (offScreen) {
-         this.mainWindow.resetWindow(this.mainWindow.getName());
-         this.configPanel.resetWindow(this.configPanel.getName());
-         this.configPanel.setVisible(false);
-         this.ircPanel.resetWindow(this.ircPanel.getName());
-         this.ircPanel.setVisible(false);
+         window.clampToScreen(framebufferWidth, framebufferHeight);
       }
 
       for (ClickGuiWindow window : this.dockWindows) {
@@ -475,6 +469,9 @@ public class ClickGuiScreen extends GuiScreen {
    public void onGuiClosed() {
       this.mainWindow.onClose();
       this.ircPanel.unfocusInput();
+      // The window layout used to be written only on a clean client shutdown, so a crash or a
+      // force close made the windows come back at the last saved (sometimes default) position.
+      ClickGuiWindow.saveLayout(true);
       super.onGuiClosed();
    }
 
