@@ -13,6 +13,7 @@ import net.augustus.ui.config.ConfigSystemPanel;
 import net.augustus.ui.irc.IrcChatPanel;
 import net.augustus.utils.audio.ClientSounds;
 import net.augustus.utils.render.BlurShadowManager;
+import net.augustus.utils.render.ColorUtil;
 import net.augustus.utils.render.GlStateSaver;
 import net.augustus.utils.render.ShaderRenderPass;
 import net.augustus.utils.shader.RoundRectShader;
@@ -343,10 +344,12 @@ public class ClickGuiScreen extends GuiScreen {
       int alpha = MathHelper.clamp_int((int)clickGui.alpha.getValue(), 0, 255);
       // Keep the dock's blur/shadow alive while the open/close animation is running instead of
       // only showing it once the screen has fully settled. Skip the first frame where the dock
-      // itself is still fully transparent so no floating shadow appears.
-      boolean fadeVisible = !clickGui.animationFade.getValue() || ClickGuiWindow.easeFade(this.screenProgress, !this.closingScreen) > 0.0F;
+      // itself is still fully transparent so no floating shadow appears. The shadow mask alpha
+      // follows the dock fade so the shadow disappears together with the closing animation.
+      float fadeAlpha = !clickGui.animationFade.getValue() || this.screenProgress >= 1.0F ? 1.0F : ClickGuiWindow.easeFade(this.screenProgress, !this.closingScreen);
+      boolean fadeVisible = fadeAlpha > 0.0F;
       BlurShadowManager.enableOneShotPass(fadeVisible && clickGui.clickGui.isBlurActive(), fadeVisible && clickGui.clickGui.isShadowActive());
-      BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderDockBackgroundPass(n, shaderRenderPass));
+      BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderDockBackgroundPass(n, shaderRenderPass, fadeAlpha));
       if (hovered >= 0) {
          boolean first = hovered == 0;
          boolean last = hovered == this.dockWindows.length - 1;
@@ -362,9 +365,10 @@ public class ClickGuiScreen extends GuiScreen {
       }
    }
 
-   private void renderDockBackgroundPass(int n, ShaderRenderPass shaderRenderPass) {
+   private void renderDockBackgroundPass(int n, ShaderRenderPass shaderRenderPass, float alphaScale) {
       if (shaderRenderPass == ShaderRenderPass.SHADOW) {
-         RenderUtil.drawRoundedRect((float)this.getDockLeft(), (float)(-n), (float)this.getDockRight(), (float)(DOCK_HEIGHT + n), (float)n, 1, ClientManagers.moduleManager.clickGui.clickGui.resolveShadowColor(Color.black.getRGB()));
+         int shadowColor = ColorUtil.scaleAlpha(ClientManagers.moduleManager.clickGui.clickGui.resolveShadowColor(Color.black.getRGB()), alphaScale);
+         RenderUtil.drawRoundedRect((float)this.getDockLeft(), (float)(-n), (float)this.getDockRight(), (float)(DOCK_HEIGHT + n), (float)n, 1, shadowColor);
       } else {
          RenderUtil.drawRoundedRect2(
             (float)this.getDockLeft(), (float)(-n), (float)this.getDockRight(), (float)(DOCK_HEIGHT + n), (float)n, 1, new Color(40, 39, 39)

@@ -96,6 +96,11 @@ public class ColorUtil {
       return n & 16777215 | (n2 & 0xFF) << 24;
    }
 
+   public static int scaleAlpha(int n, float f) {
+      float scale = Math.max(0.0F, Math.min(1.0F, f));
+      return withAlpha(n, (int)((float)getAlpha(n) * scale));
+   }
+
    public static int lerpRgb(int n, int n2, float f) {
       int n3 = n >> 16 & 0xFF;
       int n4 = n >> 8 & 0xFF;

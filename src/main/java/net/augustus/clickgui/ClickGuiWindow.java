@@ -187,10 +187,13 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
          float radius = this.frameRadius();
          // Start feeding the blur/shadow pass as soon as the window becomes visible during the
          // open animation; gating on "animation finished" made both pop in at the very end.
-         boolean fadeVisible = this.getFadeAlpha() > 0.0F;
+         // The shadow mask is drawn with the same alpha as the fade, so it fades out together
+         // with the window instead of staying at full strength during the close animation.
+         float fadeAlpha = this.getFadeAlpha();
+         boolean fadeVisible = fadeAlpha > 0.0F;
          BlurShadowManager.enableOneShotPass(fadeVisible && clickGui.clickGui.isBlurActive(), fadeVisible && clickGui.clickGui.isShadowActive());
          int colorInt = clickGui.backgroundColor.getColorInt((byte)0);
-         BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderBackgroundPass(colorInt, clickGui, shaderRenderPass));
+         BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderBackgroundPass(colorInt, clickGui, shaderRenderPass, fadeAlpha));
          int colorInt2 = clickGui.headerColor.getColorInt((byte)0);
          if (!this.isFullScreen() && clickGui.backgroundColor.getAlpha() > 0) {
             RenderUtil.drawResizeCornerTriangle((float)(this.getWidth() - 20), (float)(this.getHeight() - 20), (float)this.getWidth(), (float)this.getHeight(), radius, (byte)1, ColorUtil.applyAlphaMask(colorInt2, 80));
@@ -336,8 +339,11 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       return n5 >= n && n6 >= n2 && n5 < n + n3 && n6 < n2 + n4 && this.isVisible();
    }
 
-   private void renderBackgroundPass(int color, ClickGui clickGui, ShaderRenderPass pass) {
+   private void renderBackgroundPass(int color, ClickGui clickGui, ShaderRenderPass pass, float alphaScale) {
       int passColor = pass == ShaderRenderPass.SHADOW ? clickGui.clickGui.resolveShadowColor(ColorUtil.resolvePassColor(pass, color)) : color;
+      // The shadow shader derives its opacity from the mask alpha, so scaling the alpha of the
+      // submitted mask makes the shadow fade along with the open/close animation.
+      passColor = ColorUtil.scaleAlpha(passColor, alphaScale);
       RenderUtil.drawRoundedRect(0.0F, 0.0F, (float)this.getWidth(), (float)this.getHeight(), this.frameRadius(), (byte)1, passColor);
    }
 
