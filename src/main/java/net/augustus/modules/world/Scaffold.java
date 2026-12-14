@@ -2187,7 +2187,7 @@ public class Scaffold
    }
 
    private float getGodBridgePitch() {
-      return RotationUtil.isNearCardinalYaw(Augustus.getInstance().getYawPitchHelper().realYaw) ? 75.83F : 76.5F;
+      return RotationUtil.isNearCardinalYaw(Augustus.getInstance().getYawPitchHelper().realYaw) ? 75.83F : 77.5F;
    }
 
    private Float getPartialEdgePitch(float yaw) {
@@ -2414,20 +2414,27 @@ public class Scaffold
       double d = horizontalFacing != EnumFacing.NORTH && horizontalFacing != EnumFacing.SOUTH ? mc.thePlayer.posZ : mc.thePlayer.posX;
       double d2 = d < 0.0 ? 1.0 + d % 1.0 : d % 1.0;
       boolean flag2 = horizontalFacing == EnumFacing.NORTH || horizontalFacing == EnumFacing.EAST;
+      int n = 0;
       if (d2 < 0.5) {
          if (d2 < 0.2) {
-            event.setMoveStrafe(flag2 ? -1.0F : 1.0F);
-            flag = true;
+            n = 1;
          } else if (d2 > 0.3) {
-            event.setMoveStrafe(flag2 ? 1.0F : -1.0F);
-            flag = true;
+            n = -1;
          }
       } else if (d2 < 0.7) {
-         event.setMoveStrafe(flag2 ? -1.0F : 1.0F);
-         flag = true;
+         n = 1;
       } else if (d2 > 0.8) {
-         event.setMoveStrafe(flag2 ? 1.0F : -1.0F);
-         flag = true;
+         n = -1;
+      }
+
+      if (n != 0) {
+         boolean flag3 = horizontalFacing == EnumFacing.NORTH || horizontalFacing == EnumFacing.SOUTH;
+         if (mc.theWorld
+            .getCollidingBoundingBoxes(mc.thePlayer, mc.thePlayer.getEntityBoundingBox().offset(flag3 ? (double)n * 0.01 : 0.0, 0.0, flag3 ? 0.0 : (double)n * 0.01))
+            .isEmpty()) {
+            event.setMoveStrafe(flag2 ? (float)(-n) : (float)n);
+            flag = true;
+         }
       }
 
       return flag;
@@ -2807,7 +2814,10 @@ public class Scaffold
          }
       }
 
-      if (this.godBridgeResetting) this.godBridgeAxisYaw = f;
+      if (this.godBridgeResetting) {
+         this.godBridgeAxisYaw = f;
+         this.godBridgeDrift = 0.0F;
+      }
       if (selectedValue.equals("Jump")) {
          f += (float)(mc.thePlayer.ticksExisted % 2 == 0 ? 1 : 0);
       }
@@ -3385,7 +3395,7 @@ public class Scaffold
       float godBridgeOffset = MathHelper.wrapAngleTo180_float(f - this.godBridgeAxisYaw);
       if (this.godBridge.getValue() && (f != ClientManagers.rotationController.getPreviousRotation().yaw || f2 != previousPitch && !settlingOnGodBridgePitch)) {
          this.resetGodBridgeState();
-      } else if (this.godBridge.getValue() && !this.godBridgeResetting && (this.godBridgeDrift += godBridgeOffset) * Math.signum(godBridgeOffset) > 13.0F) {
+      } else if (this.godBridge.getValue() && !this.godBridgeResetting && (this.godBridgeDrift += godBridgeOffset) * Math.signum(godBridgeOffset) > 3.0F) {
          f -= Math.signum(godBridgeOffset) * (float)Math.pow(mc.gameSettings.mouseSensitivity * 0.6F + 0.2F, 3.0) * 1.2F;
       }
 
@@ -3706,7 +3716,19 @@ public class Scaffold
       }
 
       float f2 = f;
-      Vec3 vectorForRotation = mc.thePlayer.getVectorForRotation(Augustus.getInstance().getYawPitchHelper().realPitch, Augustus.getInstance().getYawPitchHelper().realYaw - 180.0F + f2);
+      float realYaw = Augustus.getInstance().getYawPitchHelper().realYaw;
+      if (this.strictYaw.getValue() && !this.moveFix.getSelectedValue().equals("None") && RotationUtil.isNearCardinalYaw(this.getMovementYaw())) {
+         realYaw = this.applyStrictYaw(realYaw, false);
+      }
+
+      Vec3 vectorForRotation = mc.thePlayer.getVectorForRotation(Augustus.getInstance().getYawPitchHelper().realPitch, realYaw - 180.0F + f2);
+      if (mc.thePlayer.onGround && mc.thePlayer.lastTickPosX - mc.thePlayer.posX == 0.0 && mc.thePlayer.lastTickPosZ - mc.thePlayer.posZ == 0.0) {
+         BlockPlacementData supportBlockPlacementData = this.findSupportBlockPlacementData(vectorForRotation);
+         if (supportBlockPlacementData != null) {
+            return supportBlockPlacementData;
+         }
+      }
+
       double d = (mc.thePlayer.lastTickPosX - mc.thePlayer.posX == 0.0 ? vectorForRotation.xCoord : mc.thePlayer.lastTickPosX - mc.thePlayer.posX) * 2.0;
       double d2 = (mc.thePlayer.lastTickPosZ - mc.thePlayer.posZ == 0.0 ? vectorForRotation.zCoord : mc.thePlayer.lastTickPosZ - mc.thePlayer.posZ) * 2.0;
       ArrayList list = new ArrayList();
@@ -3726,6 +3748,34 @@ public class Scaffold
          float f6 = (float)(-(MathHelper.atan2(d8, (double)MathHelper.sqrt_double(d7 * d7 + d9 * d9)) * 180.0 / Math.PI));
          float f7 = RotationUtil.updateAngle(ClientManagers.rotationController.getPreviousRotation().yaw, f5, 180.0F);
          float f8 = RotationUtil.updateAngle(ClientManagers.rotationController.getPreviousRotation().pitch, f6, 180.0F);
+         Vec3 vectorForRotationCenter = mc.thePlayer.getVectorForRotation(f8, f7);
+         MovingObjectPosition hitCenter = mc.theWorld
+            .rayTraceBlocks(
+               d4,
+               d5,
+               d6,
+               d4 + vectorForRotationCenter.xCoord * (double)f4,
+               d5 + vectorForRotationCenter.yCoord * (double)f4,
+               d6 + vectorForRotationCenter.zCoord * (double)f4,
+               false,
+               false,
+               true
+            );
+         if (hitCenter != null
+            && hitCenter.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+            && hitCenter.getBlockPos() != null
+            && BlockUtil.isSolidBlock(hitCenter.getBlockPos())
+            && !list2.contains(hitCenter.getBlockPos())
+            && (!BlockUtil.isWalkableBlock(hitCenter.getBlockPos().up()) || this.sameYBlockJumpActive)
+            && this.isHeadOnHit(hitCenter.sideHit, vectorForRotationCenter)) {
+            BlockPos blockPosCenter = hitCenter.getBlockPos();
+            double d10Center = mc.thePlayer.getDistance((double)blockPosCenter.getX() + 0.5, (double)blockPosCenter.getY() + 0.5, (double)blockPosCenter.getZ() + 0.5)
+               + (double)(d3 == 1.5 && this.sameYBlock.getValue() ? -10 : 0)
+               - 4.5
+               - (blockPosCenter.equals(this.lastPlacedBlockPos) ? 1.5 : 0.0);
+            list.add(new BlockPlacementData(blockPosCenter, hitCenter.sideHit, hitCenter.hitVec, d10Center));
+            list2.add(blockPosCenter);
+         }
 
          for (float j = -45.0F; j <= 45.0F; j++) {
             Vec3 vectorForRotation2 = mc.thePlayer.getVectorForRotation(f8, f7 + j);
@@ -3814,6 +3864,52 @@ public class Scaffold
             return null;
          }
       }
+   }
+
+   private boolean isHeadOnHit(EnumFacing facing, Vec3 vec) {
+      if (facing == EnumFacing.EAST || facing == EnumFacing.WEST) {
+         return Math.abs(vec.xCoord) > 0.94;
+      } else {
+         return facing != EnumFacing.NORTH && facing != EnumFacing.SOUTH ? false : Math.abs(vec.zCoord) > 0.94;
+      }
+   }
+
+   private BlockPlacementData findSupportBlockPlacementData(Vec3 vec) {
+      AxisAlignedBB box = mc.thePlayer.getEntityBoundingBox();
+      double posX = mc.thePlayer.posX;
+      double posZ = mc.thePlayer.posZ;
+      int n = MathHelper.floor_double(box.minY - 0.5);
+      double d = Math.sqrt(vec.xCoord * vec.xCoord + vec.zCoord * vec.zCoord);
+      BlockPlacementData blockPlacementData2 = null;
+      double d2 = -2.0;
+      double d3 = Double.MAX_VALUE;
+
+      for (int i = MathHelper.floor_double(box.minX + 0.001); i <= MathHelper.floor_double(box.maxX - 0.001); i++) {
+         for (int j = MathHelper.floor_double(box.minZ + 0.001); j <= MathHelper.floor_double(box.maxZ - 0.001); j++) {
+            BlockPos pos = new BlockPos(i, n, j);
+            if (BlockUtil.isSolidBlock(pos) && BlockUtil.hasCollisionBox(pos) && (!BlockUtil.isWalkableBlock(pos.up()) || this.sameYBlockJumpActive)) {
+               double d4 = MathHelper.clamp_double(posX, (double)i, (double)i + 1.0);
+               double d5 = MathHelper.clamp_double(posZ, (double)j, (double)j + 1.0);
+               double d6 = posX - d4;
+               double d7 = posZ - d5;
+               double d8 = d6 * d6 + d7 * d7;
+               double d9 = d8 == 0.0 ? 2.0 : (d == 0.0 ? 0.0 : (-d6 * vec.xCoord - d7 * vec.zCoord) / (Math.sqrt(d8) * d));
+               if (d9 > d2 + 0.05 || Math.abs(d9 - d2) <= 0.05 && d8 < d3) {
+                  d2 = d9;
+                  d3 = d8;
+                  if (d8 == 0.0) {
+                     blockPlacementData2 = new BlockPlacementData(pos, EnumFacing.UP, new Vec3((double)i + 0.5, (double)(n + 1), (double)j + 0.5));
+                  } else if (Math.abs(d6) > Math.abs(d7)) {
+                     blockPlacementData2 = new BlockPlacementData(pos, d6 > 0.0 ? EnumFacing.EAST : EnumFacing.WEST, new Vec3(d4, (double)n + 0.5, d5));
+                  } else {
+                     blockPlacementData2 = new BlockPlacementData(pos, d7 > 0.0 ? EnumFacing.SOUTH : EnumFacing.NORTH, new Vec3(d4, (double)n + 0.5, d5));
+                  }
+               }
+            }
+         }
+      }
+
+      return blockPlacementData2;
    }
 
    private boolean canRunScaffoldInCurrentScreen() {
