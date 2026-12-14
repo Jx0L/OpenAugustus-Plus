@@ -185,8 +185,10 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
          n2 -= this.getY();
          GL11.glTranslatef((float)this.getX(), (float)this.getY(), 0.0F);
          float radius = this.frameRadius();
-         boolean settled = !this.isAnimating();
-         BlurShadowManager.enableOneShotPass(settled && clickGui.clickGui.isBlurActive(), settled && clickGui.clickGui.isShadowActive());
+         // Start feeding the blur/shadow pass as soon as the window becomes visible during the
+         // open animation; gating on "animation finished" made both pop in at the very end.
+         boolean fadeVisible = this.getFadeAlpha() > 0.0F;
+         BlurShadowManager.enableOneShotPass(fadeVisible && clickGui.clickGui.isBlurActive(), fadeVisible && clickGui.clickGui.isShadowActive());
          int colorInt = clickGui.backgroundColor.getColorInt((byte)0);
          BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderBackgroundPass(colorInt, clickGui, shaderRenderPass));
          int colorInt2 = clickGui.headerColor.getColorInt((byte)0);

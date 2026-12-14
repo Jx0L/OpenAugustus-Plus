@@ -341,8 +341,11 @@ public class ClickGuiScreen extends GuiScreen {
    private void drawClassicDock(int n, int hovered) {
       ClickGui clickGui = ClientManagers.moduleManager.clickGui;
       int alpha = MathHelper.clamp_int((int)clickGui.alpha.getValue(), 0, 255);
-      boolean settled = this.screenProgress >= 1.0F && !this.closingScreen;
-      BlurShadowManager.enableOneShotPass(settled && clickGui.clickGui.isBlurActive(), settled && clickGui.clickGui.isShadowActive());
+      // Keep the dock's blur/shadow alive while the open/close animation is running instead of
+      // only showing it once the screen has fully settled. Skip the first frame where the dock
+      // itself is still fully transparent so no floating shadow appears.
+      boolean fadeVisible = !clickGui.animationFade.getValue() || ClickGuiWindow.easeFade(this.screenProgress, !this.closingScreen) > 0.0F;
+      BlurShadowManager.enableOneShotPass(fadeVisible && clickGui.clickGui.isBlurActive(), fadeVisible && clickGui.clickGui.isShadowActive());
       BlurShadowManager.submitRenderTask(false, shaderRenderPass -> this.renderDockBackgroundPass(n, shaderRenderPass));
       if (hovered >= 0) {
          boolean first = hovered == 0;
