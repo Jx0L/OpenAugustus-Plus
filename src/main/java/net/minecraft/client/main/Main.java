@@ -15,6 +15,7 @@ import java.util.Locale;
 import joptsimple.OptionParser;
 import joptsimple.OptionSet;
 import joptsimple.OptionSpec;
+import net.augustus.utils.WindowsDpi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Session;
 
@@ -24,6 +25,7 @@ public class Main {
    }
 
    public static void main(String[] args) {
+      WindowsDpi.enable();
       System.setProperty("java.net.preferIPv4Stack", "true");
       OptionParser optionParser = new OptionParser();
       optionParser.allowsUnrecognizedOptions();

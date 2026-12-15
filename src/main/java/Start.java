@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import net.augustus.utils.OSUtil;
+import net.augustus.utils.WindowsDpi;
 import net.minecraft.client.main.Main;
 
 public class Start {
@@ -19,6 +20,10 @@ public class Start {
    }
 
    public static void main(String[] args) {
+      // Must happen before any AWT or LWJGL window exists: on a scaled Windows display the process
+      // is otherwise rendered into a virtual 96 DPI space, and fullscreen ends up cropped/zoomed
+      // with mismatched mouse coordinates.
+      WindowsDpi.enable();
       setupNativeLibraryPaths();
       String[] safeArgs = args != null ? args : new String[0];
       List<String> finalArgs = new ArrayList<>();

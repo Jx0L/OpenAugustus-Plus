@@ -56,6 +56,8 @@ import net.augustus.events.listeners.WindowResizeListener;
 import net.augustus.render.GpuVendorDetector;
 import net.augustus.commands.impl.ClickerCommand;
 import net.augustus.utils.HolidayDetector;
+import net.augustus.utils.WindowsDpi;
+import net.augustus.utils.WindowsFullscreen;
 import net.augustus.utils.network.PacketFlushMarker;
 import net.augustus.events.EventKey;
 import net.augustus.ClientManagers;
@@ -3808,43 +3810,90 @@ public class Minecraft implements IThreadListener {
       this.loadWorld(world, "");
    }
 
+   /**
+    * Width the framebuffer must have: the real size of the window canvas.
+    *
+    * <p>{@code Display.getWidth()} is only a cached copy of the display mode that was requested, it
+    * does not follow the native window (Windows scaling, borderless resize, task bar, ...). Reading
+    * the client rectangle keeps the framebuffer, the viewport, the GUI scale and the mouse
+    * coordinates in exactly the same pixel space as the canvas, which is what makes the picture and
+    * the mouse correct on every display and every scaling factor.
+    */
+   public int getDrawableWidth() {
+      int client = WindowsFullscreen.getClientWidth();
+      if (client > 0) {
+         return client;
+      }
+
+      try {
+         if (Display.isCreated() && Display.getWidth() > 0) {
+            return Display.getWidth();
+         }
+      } catch (Throwable ignored) {
+      }
+
+      return Math.max(1, this.displayWidth);
+   }
+
+   public int getDrawableHeight() {
+      int client = WindowsFullscreen.getClientHeight();
+      if (client > 0) {
+         return client;
+      }
+
+      try {
+         if (Display.isCreated() && Display.getHeight() > 0) {
+            return Display.getHeight();
+         }
+      } catch (Throwable ignored) {
+      }
+
+      return Math.max(1, this.displayHeight);
+   }
+
    public void toggleFullscreen() {
 
       try {
-         this.fullscreen = !this.fullscreen;
-         this.gameSettings.fullScreen = this.fullscreen;
-         if (this.fullscreen) {
-            this.updateDisplayMode();
-            this.displayWidth = Display.getDisplayMode().getWidth();
-            this.displayHeight = Display.getDisplayMode().getHeight();
-            if (this.displayWidth <= 0) {
-               this.displayWidth = 1;
-            }
-
-            if (this.displayHeight <= 0) {
-               this.displayHeight = 1;
-            }
-         } else {
-            Display.setDisplayMode(new DisplayMode(this.tempDisplayWidth, this.tempDisplayHeight));
-            this.displayWidth = this.tempDisplayWidth;
-            this.displayHeight = this.tempDisplayHeight;
-            if (this.displayWidth <= 0) {
-               this.displayWidth = 1;
-            }
-
-            if (this.displayHeight <= 0) {
-               this.displayHeight = 1;
-            }
+         boolean target = !this.fullscreen;
+         if (target) {
+            this.tempDisplayWidth = Math.max(1, this.getDrawableWidth());
+            this.tempDisplayHeight = Math.max(1, this.getDrawableHeight());
          }
 
-         WindowResizeListener.onWindowResize(this.displayWidth, this.displayHeight);
+         this.fullscreen = target;
+         this.gameSettings.fullScreen = target;
+
+         // Borderless fullscreen keeps the native window, the GL context and the input objects
+         // alive. LWJGL's own fullscreen mode rebuilds the window and loses the keyboard focus,
+         // so it is only used when the native call is unavailable.
+         if (target) {
+            if (!WindowsFullscreen.enter()) {
+               this.updateDisplayMode();
+               Display.setFullscreen(true);
+            }
+         } else if (!WindowsFullscreen.exit()) {
+            Display.setFullscreen(false);
+            Display.setDisplayMode(new DisplayMode(this.tempDisplayWidth, this.tempDisplayHeight));
+         }
+
+         if (target) {
+            WindowsFullscreen.focus();
+         }
+
+         // The window size reaches AWT/LWJGL asynchronously, so read the canvas back afterwards
+         // instead of trusting the mode we asked for.
+         Display.update();
+         int width = this.getDrawableWidth();
+         int height = this.getDrawableHeight();
+         WindowResizeListener.onWindowResize(width, height);
          if (this.currentScreen != null) {
-            this.resize(this.displayWidth, this.displayHeight);
+            this.resize(width, height);
          } else {
+            this.displayWidth = width;
+            this.displayHeight = height;
             this.updateFramebufferSize();
          }
 
-         Display.setFullscreen(this.fullscreen);
          Display.setVSyncEnabled(this.gameSettings.enableVsync);
          this.updateDisplay();
       } catch (Exception e) {
@@ -5733,6 +5782,20 @@ public class Minecraft implements IThreadListener {
 
          Display.create();
       }
+
+      if (this.fullscreen) {
+         // The window exists now, so it can be switched to borderless fullscreen without being
+         // recreated. The size is read back from the canvas: no assumption about scaling, resolution
+         // or monitor is made here.
+         if (WindowsFullscreen.enter()) {
+            WindowsFullscreen.focus();
+         } else {
+            Display.setFullscreen(true);
+         }
+
+         this.displayWidth = Math.max(1, this.getDrawableWidth());
+         this.displayHeight = Math.max(1, this.getDrawableHeight());
+      }
    }
 
    public ByteBuffer readImageToBuffer(InputStream in) throws IOException {
@@ -6027,27 +6090,41 @@ public class Minecraft implements IThreadListener {
    }
 
    private void setInitialDisplayMode() throws LWJGLException {
-      exitBlock: {
-         boolean isControlFlowDisabled = isControlFlowDisabled();
-         boolean fullscreen2 = this.fullscreen;
-         if (isControlFlowDisabled) {
-            if (!this.fullscreen) {
-               break exitBlock;
-            }
+      int width = Math.max(1, this.displayWidth);
+      int height = Math.max(1, this.displayHeight);
 
-            fullscreen2 = true;
-         }
-
-         Display.setFullscreen(fullscreen2);
-         DisplayMode displayMode = Display.getDisplayMode();
-         this.displayWidth = Math.max(1, displayMode.getWidth());
-         this.displayHeight = Math.max(1, displayMode.getHeight());
-         if (isControlFlowDisabled) {
-            return;
-         }
+      // The launch defaults (854x480) are logical pixels. On a scaled display they have to grow with
+      // the scale factor, otherwise the window comes out tiny on 150%/200%. Explicitly requested
+      // sizes are taken as they are.
+      if (width == 854 && height == 480) {
+         double scale = WindowsDpi.getScale();
+         width = Math.max(1, (int)Math.round(width * scale));
+         height = Math.max(1, (int)Math.round(height * scale));
       }
 
-      Display.setDisplayMode(new DisplayMode(this.displayWidth, this.displayHeight));
+      // Never ask for a window bigger than the usable desktop - the first frame would be clipped.
+      int[] workArea = WindowsFullscreen.getWorkArea();
+      int limitWidth = workArea != null ? workArea[0] : WindowsFullscreen.getScreenWidth();
+      int limitHeight = workArea != null ? workArea[1] : WindowsFullscreen.getScreenHeight();
+      if (limitWidth > 0) {
+         width = Math.min(width, limitWidth);
+      }
+
+      if (limitHeight > 0) {
+         height = Math.min(height, limitHeight);
+      }
+
+      // A normal window is created in every case; fullscreen is applied as borderless fullscreen by
+      // createDisplay() once the window exists. LWJGL's fullscreen flag is deliberately not used.
+      Display.setFullscreen(false);
+      Display.setDisplayMode(new DisplayMode(width, height));
+
+      // displayWidth/displayHeight must match the mode we just asked for, otherwise the splash
+      // screen and the first frames are drawn into a smaller viewport than the canvas.
+      this.displayWidth = width;
+      this.displayHeight = height;
+      this.tempDisplayWidth = width;
+      this.tempDisplayHeight = height;
    }
 
    public static LanguageManager accessMcLanguageManager(Minecraft mc) {
@@ -6091,69 +6168,19 @@ public class Minecraft implements IThreadListener {
    }
 
    public void checkWindowResize() {
-      Minecraft mc = null;
-      boolean isControlFlowFlag = isControlFlowFlag();
-      int n = (this.fullscreen) ? 1 : 0;
-      if (!isControlFlowFlag) {
-         if (this.fullscreen) {
-            return;
-         }
-
-         n = (Display.wasResized()) ? 1 : 0;
+      int width = this.getDrawableWidth();
+      int height = this.getDrawableHeight();
+      if (width < 64 || height < 64) {
+         // Minimised or not realised yet - keep the last known size instead of resizing to nothing.
+         return;
       }
 
-      if (!isControlFlowFlag) {
-         if (n == 0) {
-            return;
-         }
-
-         n = this.displayWidth;
+      // Compare against the real canvas every frame instead of trusting Display.wasResized(),
+      // which misses the scaling changes and the borderless switch. This also repairs the very
+      // first frame, when the canvas and the display mode are not in sync yet.
+      if (width != this.displayWidth || height != this.displayHeight) {
+         this.resize(width, height);
       }
-
-      int n2 = n;
-      int displayHeight2 = this.displayHeight;
-      this.displayWidth = Display.getWidth();
-      this.displayHeight = Display.getHeight();
-      n = this.displayWidth;
-      exitBlock:
-      if (!isControlFlowFlag) {
-         if (this.displayWidth == n2) {
-            n = this.displayHeight;
-            if (isControlFlowFlag) {
-               break exitBlock;
-            }
-
-            if (this.displayHeight == displayHeight2) {
-               return;
-            }
-         }
-
-         n = this.displayWidth;
-      }
-
-      exitBlock2: {
-         if (!isControlFlowFlag) {
-            if (n <= 0) {
-               this.displayWidth = 1;
-            }
-
-            mc = this;
-            if (isControlFlowFlag) {
-               break exitBlock2;
-            }
-
-            n = this.displayHeight;
-         }
-
-         if (n <= 0) {
-            this.displayHeight = 1;
-         }
-
-         mc = this;
-      }
-
-      int displayHeight3 = this.displayHeight;
-      mc.resize(this.displayWidth, displayHeight3);
    }
 
    public static int getDebugFPS() {

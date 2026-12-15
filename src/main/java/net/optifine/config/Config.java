@@ -1,6 +1,7 @@
 package net.optifine.config;
 
 import net.augustus.ClientManagers;
+import net.augustus.utils.WindowsFullscreen;
 import net.augustus.modules.Module;
 import java.awt.Desktop;
 import java.awt.Dimension;
@@ -592,6 +593,15 @@ public class Config {
 
    public static void checkDisplayMode() {
       try {
+         if (WindowsFullscreen.isBorderless()) {
+            // Fullscreen is handled as a borderless window: the canvas already covers the monitor,
+            // so applying the OptiFine display mode here would either resize the window again or
+            // switch LWJGL to a real fullscreen window (which loses the keyboard focus).
+            fullscreenModeChecked = true;
+            desktopModeChecked = false;
+            return;
+         }
+
          if (mc.isFullScreen()) {
             if (fullscreenModeChecked) {
                return;
@@ -885,6 +895,7 @@ public class Config {
       int antialiasingLevel2 = getAntialiasingLevel();
       if (antialiasingLevel2 > 0) {
          DisplayMode displayMode = Display.getDisplayMode();
+         boolean wasBorderless = WindowsFullscreen.isBorderless();
          dbg("FSAA Samples: " + antialiasingLevel2);
 
          try {
@@ -918,6 +929,16 @@ public class Config {
 
          if (!Minecraft.isRunningOnMac && getDefaultResourcePack() != null) {
             Minecraft.getMinecraft().setWindowIcon(((Module)ClientManagers.moduleManager.invisMode).isToggled());
+         }
+
+         if (wasBorderless) {
+            // The Display was rebuilt, so the borderless window is gone. Apply it again to the new
+            // window instead of leaving the game in a small window while fullscreen is requested.
+            // The size itself is picked up by the per frame resize check.
+            WindowsFullscreen.reset();
+            if (WindowsFullscreen.enter()) {
+               WindowsFullscreen.focus();
+            }
          }
       }
    }
