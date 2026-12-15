@@ -155,6 +155,13 @@ public class ClickGuiScreen extends GuiScreen {
          return;
       }
 
+      if (this.mainWindow.isSearchFocused()) {
+         // The search field owns the keyboard while it is focused, so typing never closes the GUI
+         // or leaks into the setting fields. Escape clears the query first, then leaves the field.
+         this.mainWindow.searchKeyTyped(typedChar, keyCode);
+         return;
+      }
+
       if ((!this.mainWindow.selectedModule.isBindingKey() || keyCode != 1) && (keyCode != 28 && keyCode != 156 && keyCode != 1 || !this.mainWindow.getSettingsPanel().isAnySettingFocused())) {
          if (keyCode == 1 && ClientManagers.moduleManager.clickGui.animation.getValue()) {
             this.closingScreen = true;
@@ -391,6 +398,10 @@ public class ClickGuiScreen extends GuiScreen {
       mouseX *= sr.getScaleFactor();
       mouseY *= sr.getScaleFactor();
       ClickGuiWindow hoveredWindow = this.getTopWindowAt(mouseX, mouseY);
+      if (hoveredWindow != null && hoveredWindow != this.mainWindow) {
+         this.mainWindow.unfocusSearch();
+      }
+
       if (hoveredWindow != null) {
          this.setActiveWindow(hoveredWindow);
       }

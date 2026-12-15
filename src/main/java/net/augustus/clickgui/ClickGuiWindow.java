@@ -298,6 +298,7 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
          double d2 = 10.0;
          String title2 = this.title;
          this.titleFont.drawString(title2, d2, d, colorInt3);
+         this.drawHeaderWidgets(n, n2);
          this.lastMouseX = n;
          this.lastMouseY = n2;
          GL11.glPopMatrix();
@@ -406,6 +407,21 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       RenderUtil.drawRoundedRect(0.0F, 0.0F, (float)this.getWidth(), (float)this.getHeight(), this.frameRadius(), (byte)1, passColor);
    }
 
+   /**
+    * Subclasses can paint their own controls into the title bar. The coordinates are window local
+    * framebuffer pixels, the same space the separators and the title are drawn in.
+    */
+   protected void drawHeaderWidgets(int mouseX, int mouseY) {
+   }
+
+   /**
+    * Returns true when a title bar point belongs to a window control. Dragging the window must not
+    * start there, otherwise clicking a control would move the whole window.
+    */
+   protected boolean isHeaderWidget(int mouseX, int mouseY) {
+      return false;
+   }
+
    private void drawHeader(float radius, int color) {
       if (ClientManagers.moduleManager.clickGui.isClassicStyle()) {
          RenderUtil.drawTopRoundedRect(0.0F, 0.0F, (float)this.getWidth(), 30.0F, radius, (byte)1, color);
@@ -484,7 +500,8 @@ public class ClickGuiWindow extends AbstractFeature implements MC {
       int y2 = this.getY();
       int n = this.getWidth() - 138;
       int dragStartMouseY2 = this.dragStartMouseY;
-      this.draggingTitleBar = this.isMouseOver(x2, y2, n, (byte)30, this.dragStartMouseX, dragStartMouseY2);
+      this.draggingTitleBar = this.isMouseOver(x2, y2, n, (byte)30, this.dragStartMouseX, dragStartMouseY2)
+         && !this.isHeaderWidget(this.dragStartMouseX - this.getX(), this.dragStartMouseY - this.getY());
       x2 = this.getX() + this.getWidth() - 15;
       y2 = this.getY() + this.getHeight() - 15;
       int dragStartMouseY3 = this.dragStartMouseY;
