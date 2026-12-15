@@ -256,7 +256,7 @@ public class SearchField {
       }
 
       this.focused = true;
-      double relative = (double)(mouseX - (fieldX + PADDING)) + (double)this.scrollX;
+      double relative = (double)(mouseX - (fieldX + PADDING) + Math.round(this.scrollX));
       int index = 0;
 
       while (index < this.text.length() && font.getStringWidth(this.text.substring(0, index + 1)) <= relative) {
@@ -266,6 +266,37 @@ public class SearchField {
       this.caret = index;
       this.selectionAnchor = index;
       this.lastEditTime = System.currentTimeMillis();
+   }
+
+   /**
+    * Filled pill for the header controls.
+    *
+    * <p>The radius deliberately stops one pixel short of a full capsule: at {@code height / 2} the top
+    * and bottom edges degenerate into a single tangent point, and a thin stroke along that curve is
+    * rasterised as a row of separate specks. Keeping a short flat edge avoids it.
+    */
+   public static void drawPill(int x, int y, int width, int height, int fillColor) {
+      RenderUtil.drawRoundedRect((float)x, (float)y, (float)(x + width), (float)(y + height), (float)(height - 2) / 2.0F, 1, fillColor);
+   }
+
+   /**
+    * Pill with a one pixel border drawn as a second, inset fill instead of a stroked outline. A
+    * stroked outline of this size breaks into dots where the curve runs almost parallel to the pixel
+    * grid, a filled ring keeps the same antialiasing as the pill itself.
+    */
+   public static void drawPillWithBorder(int x, int y, int width, int height, int borderColor, int fillColor) {
+      drawPill(x, y, width, height, borderColor);
+      if (width > 2 && height > 2) {
+         RenderUtil.drawRoundedRect(
+            (float)(x + 1),
+            (float)(y + 1),
+            (float)(x + width - 1),
+            (float)(y + height - 1),
+            (float)(height - 4) / 2.0F,
+            1,
+            fillColor
+         );
+      }
    }
 
    /**
@@ -289,7 +320,7 @@ public class SearchField {
       String counter
    ) {
       this.updateAnimation();
-      float radius = (float)height / 2.0F;
+      float radius = (float)(height - 2) / 2.0F;
       float focus = this.focusProgress;
       if (focus > 0.01F) {
          RenderUtil.drawRoundedRect(
@@ -304,11 +335,8 @@ public class SearchField {
       }
 
       int fill = RenderUtil.adjustColorBrightness(surfaceColor, hovered || focus > 0.5F ? 0.08 : 0.0);
-      RenderUtil.drawRoundedRect((float)x, (float)y, (float)(x + width), (float)(y + height), radius, 1, ColorUtil.applyAlphaMask(fill, 210));
-      int outlineColor = focus > 0.01F ? accentColor : 0xFFFFFF;
-      RenderUtil.drawRoundedRectOutline(
-         (float)x, (float)y, (float)(x + width), (float)(y + height), radius, 1, 1, ColorUtil.applyAlphaMask(outlineColor, (int)(30.0F + 175.0F * focus))
-      );
+      int borderColor = ColorUtil.applyAlphaMask(focus > 0.01F ? accentColor : 0xFFFFFF, (int)(26.0F + 180.0F * focus));
+      drawPillWithBorder(x, y, width, height, borderColor, ColorUtil.applyAlphaMask(fill, 210));
 
       boolean hasCounter = counter != null && !counter.isEmpty();
       int rightPadding = hasCounter ? 52 : 12;
@@ -329,8 +357,11 @@ public class SearchField {
          this.scrollX = (float)targetScroll;
       }
 
-      double textX = (double)(x + PADDING) - (double)this.scrollX;
-      double textY = (double)y + ((double)height - (double)font.getFontHeight()) / 2.0 + 1.0;
+      double textX = (double)(x + PADDING - Math.round(this.scrollX));
+      // Keep the baseline on whole pixels: a half pixel offset samples the glyph atlas between rows
+      // and leaves a row of faint specks under the text.
+      int textHeight = (int)font.getFontHeight();
+      double textY = (double)(y + (height - textHeight) / 2 + 1);
       GL11.glEnable(GL11.GL_SCISSOR_TEST);
       RenderUtil.scissorRectScaled(
          (float)(originX + x + PADDING - 3),
@@ -376,7 +407,7 @@ public class SearchField {
       GL11.glDisable(GL11.GL_SCISSOR_TEST);
       if (hasCounter) {
          double counterWidth = font.getStringWidth(counter);
-         font.drawString(counter, (double)(x + width) - 22.0 - counterWidth, textY, ColorUtil.applyAlphaMask(textColor, 120));
+         font.drawString(counter, (double)Math.round((double)(x + width) - 22.0 - counterWidth), textY, ColorUtil.applyAlphaMask(textColor, 120));
       }
 
       if (!this.text.isEmpty()) {

@@ -576,29 +576,25 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       int x = this.getSearchToggleX();
       int y = this.getSearchY();
       boolean hovered = this.isSearchToggleHit(mouseX, mouseY);
-      float radius = (float)SEARCH_HEIGHT / 2.0F;
       int fill;
-      int outline;
+      int border;
       int labelColor;
       if (globalSearch) {
          fill = ColorUtil.applyAlphaMask(accentColor, hovered ? 95 : 62);
-         outline = ColorUtil.applyAlphaMask(accentColor, 200);
+         border = ColorUtil.applyAlphaMask(accentColor, 200);
          labelColor = textColor;
       } else {
          fill = ColorUtil.applyAlphaMask(RenderUtil.adjustColorBrightness(surfaceColor, hovered ? 0.1 : 0.0), 210);
-         outline = ColorUtil.applyAlphaMask(0xFFFFFF, hovered ? 55 : 32);
+         border = ColorUtil.applyAlphaMask(0xFFFFFF, hovered ? 55 : 32);
          labelColor = ColorUtil.applyAlphaMask(textColor, 150);
       }
 
-      RenderUtil.drawRoundedRect((float)x, (float)y, (float)(x + SEARCH_TOGGLE_WIDTH), (float)(y + SEARCH_HEIGHT), radius, 1, fill);
-      RenderUtil.drawRoundedRectOutline(
-         (float)x, (float)y, (float)(x + SEARCH_TOGGLE_WIDTH), (float)(y + SEARCH_HEIGHT), radius, 1, 1, outline
-      );
+      SearchField.drawPillWithBorder(x, y, SEARCH_TOGGLE_WIDTH, SEARCH_HEIGHT, border, fill);
       CustomFontUtil font = FontManager.consolas30;
       String label = globalSearch ? "Global" : "Category";
-      double labelX = (double)x + ((double)SEARCH_TOGGLE_WIDTH - font.getStringWidth(label)) / 2.0;
-      double labelY = (double)y + ((double)SEARCH_HEIGHT - (double)font.getFontHeight()) / 2.0 + 1.0;
-      font.drawString(label, labelX, labelY, labelColor);
+      int labelX = x + (SEARCH_TOGGLE_WIDTH - (int)font.getStringWidth(label)) / 2;
+      int labelY = y + (SEARCH_HEIGHT - (int)font.getFontHeight()) / 2 + 1;
+      font.drawString(label, (double)labelX, (double)labelY, labelColor);
    }
 
    /**
