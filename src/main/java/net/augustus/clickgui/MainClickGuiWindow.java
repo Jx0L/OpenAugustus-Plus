@@ -57,9 +57,9 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    public int contextMenuY;
    public int contextMenuX;
    private static final Queue PENDING_SETTING_LISTENERS = new ConcurrentLinkedQueue();
-   private static final int SEARCH_WIDTH = 230;
+   private static final int SEARCH_WIDTH = 212;
    private static final int SEARCH_HEIGHT = 22;
-   private static final int SEARCH_TOGGLE_WIDTH = 78;
+   private static final int SEARCH_TOGGLE_WIDTH = 96;
    private static final int SEARCH_GAP = 6;
    /** Scope of the search: every category (global) or only the selected tab. Kept for the session. */
    public static boolean globalSearch = true;
@@ -576,23 +576,21 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       int x = this.getSearchToggleX();
       int y = this.getSearchY();
       boolean hovered = this.isSearchToggleHit(mouseX, mouseY);
-      int fill;
-      int border;
-      int labelColor;
-      if (globalSearch) {
-         fill = ColorUtil.applyAlphaMask(accentColor, hovered ? 95 : 62);
-         border = ColorUtil.applyAlphaMask(accentColor, 200);
-         labelColor = textColor;
-      } else {
-         fill = ColorUtil.applyAlphaMask(RenderUtil.adjustColorBrightness(surfaceColor, hovered ? 0.1 : 0.0), 210);
-         border = ColorUtil.applyAlphaMask(0xFFFFFF, hovered ? 55 : 32);
-         labelColor = ColorUtil.applyAlphaMask(textColor, 150);
-      }
-
+      // Neutral chip in both modes; the scope is told by a small dot and the label brightness, so the
+      // title bar is not dominated by a solid accent block.
+      int fill = ColorUtil.applyAlphaMask(RenderUtil.adjustColorBrightness(surfaceColor, hovered ? 0.14 : 0.0), 210);
+      int border = ColorUtil.applyAlphaMask(0xFFFFFF, hovered ? 52 : 24);
       SearchField.drawPillWithBorder(x, y, SEARCH_TOGGLE_WIDTH, SEARCH_HEIGHT, border, fill);
+
+      int dotColor = globalSearch ? ColorUtil.applyAlphaMask(accentColor, hovered ? 235 : 200) : ColorUtil.applyAlphaMask(textColor, 85);
+      int dotX = x + 12;
+      int dotY = y + SEARCH_HEIGHT / 2 - 3;
+      RenderUtil.drawRoundedRect((float)dotX, (float)dotY, (float)(dotX + 6), (float)(dotY + 6), 3.0F, 1, dotColor);
+
       CustomFontUtil font = FontManager.consolas30;
       String label = globalSearch ? "Global" : "Category";
-      int labelX = x + (SEARCH_TOGGLE_WIDTH - (int)font.getStringWidth(label)) / 2;
+      int labelColor = globalSearch ? textColor : ColorUtil.applyAlphaMask(textColor, 145);
+      int labelX = x + 23;
       int labelY = y + (SEARCH_HEIGHT - (int)font.getFontHeight()) / 2 + 1;
       font.drawString(label, (double)labelX, (double)labelY, labelColor);
    }
