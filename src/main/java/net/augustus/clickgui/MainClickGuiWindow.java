@@ -415,6 +415,14 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    }
 
    @Override
+   public void closeWindow() {
+      // Hiding the window through its own title bar buttons must release the search field too,
+      // otherwise it comes back focused (and glowing) the next time the window is opened from the dock.
+      this.searchField.setFocused(false);
+      super.closeWindow();
+   }
+
+   @Override
    public void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
       super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
       ScaledResolution sr = new ScaledResolution(mc);

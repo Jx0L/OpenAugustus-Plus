@@ -41,6 +41,13 @@ public class SearchField {
          this.selectionAnchor = this.caret;
       }
 
+      if (this.focused != focused || !focused) {
+         // Losing focus drops the accent at once. Easing it out used to leave the bright red border on
+         // screen for a few frames after a click outside the field (and kept it frozen at full
+         // strength while the GUI was closed), which read as a red flash on close.
+         this.focusProgress = focused ? this.focusProgress : 0.0F;
+      }
+
       this.focused = focused;
       if (focused) {
          this.lastEditTime = System.currentTimeMillis();
@@ -321,8 +328,8 @@ public class SearchField {
    ) {
       this.updateAnimation();
       float radius = (float)(height - 2) / 2.0F;
-      float focus = this.focusProgress;
-      if (focus > 0.01F) {
+      float focus = this.focused ? this.focusProgress : 0.0F;
+      if (this.focused && focus > 0.01F) {
          RenderUtil.drawRoundedRect(
             (float)(x - 2),
             (float)(y - 2),
@@ -334,8 +341,8 @@ public class SearchField {
          );
       }
 
-      int fill = RenderUtil.adjustColorBrightness(surfaceColor, hovered || focus > 0.5F ? 0.08 : 0.0);
-      int borderColor = ColorUtil.applyAlphaMask(focus > 0.01F ? accentColor : 0xFFFFFF, (int)(26.0F + 180.0F * focus));
+      int fill = RenderUtil.adjustColorBrightness(surfaceColor, hovered || this.focused && focus > 0.5F ? 0.08 : 0.0);
+      int borderColor = ColorUtil.applyAlphaMask(this.focused && focus > 0.01F ? accentColor : 0xFFFFFF, (int)(26.0F + 180.0F * focus));
       drawPillWithBorder(x, y, width, height, borderColor, ColorUtil.applyAlphaMask(fill, 210));
 
       boolean hasCounter = counter != null && !counter.isEmpty();
