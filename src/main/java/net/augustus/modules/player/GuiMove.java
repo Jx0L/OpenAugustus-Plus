@@ -76,7 +76,7 @@ public class GuiMove extends Module implements SprintListener, MoveInputListener
          if (guiMoveScreenOption == GuiMoveScreenOption.OTHER_SCREENS) {
             GuiMoveScreenOption.setMoveOnlyWhenNotSearchingSetting(
                guiMoveScreenOption,
-               (BooleanValue)new BooleanValue(this, guiMoveScreenOption.getName() + "MoveOnlyWhenNotSearching", false, doubleValue2)
+               (BooleanValue)new BooleanValue(this, guiMoveScreenOption.getName() + "MoveOnlyWhenNotSearching", true, doubleValue2)
                   .withDisplayName("Move only when not searching in " + str)
             );
          }
@@ -161,6 +161,13 @@ public class GuiMove extends Module implements SprintListener, MoveInputListener
       this.activeScreenOption = this.resolveScreenOption(mc.currentScreen);
       if (!this.canMoveInGui()) {
          this.timeHelper.reset();
+         if (this.isSearchingInOtherScreens()) {
+            // The search box took over the keyboard while the player was walking. GuiMove is the only
+            // thing that pressed those movement keys, and once it stops updating them nothing else
+            // releases them (the keys are swallowed by the search field), so the player would keep
+            // walking in the last direction. Release them explicitly.
+            this.releaseMovementKeys();
+         }
       } else {
          switch (this.getMode()) {
             case "Intave":
@@ -217,6 +224,16 @@ public class GuiMove extends Module implements SprintListener, MoveInputListener
                }
          }
       }
+   }
+
+   private void releaseMovementKeys() {
+      mc.gameSettings.keyBindForward.setPressed(false);
+      mc.gameSettings.keyBindBack.setPressed(false);
+      mc.gameSettings.keyBindLeft.setPressed(false);
+      mc.gameSettings.keyBindRight.setPressed(false);
+      mc.gameSettings.keyBindJump.setPressed(false);
+      mc.gameSettings.keyBindSneak.setPressed(false);
+      mc.gameSettings.keyBindSprint.setPressed(false);
    }
 
    private boolean isValidKeyCode(int n) {
