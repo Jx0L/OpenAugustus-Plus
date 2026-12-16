@@ -73,6 +73,13 @@ public class GuiMove extends Module implements SprintListener, MoveInputListener
          GuiMoveScreenOption.setSprintJumpBoostSetting(guiMoveScreenOption, (BooleanValue)new BooleanValue(this, guiMoveScreenOption.getName() + "Jump sprint", false, doubleValue2).withDisplayName("Sprint jump boost motion"));
          GuiMoveScreenOption.setForwardMotionMultiplierSetting(guiMoveScreenOption, new DoubleValue(this, guiMoveScreenOption.getName() + "MotionMultiplierForward", 1.0, 0.0, 2.0, 2, doubleValue2).named("Motion multiplier forward in " + str));
          GuiMoveScreenOption.setDiagonalMotionMultiplierSetting(guiMoveScreenOption, new DoubleValue(this, guiMoveScreenOption.getName() + "MotionMultiplierDiagonal", 1.0, 0.0, 2.0, 2, doubleValue2).named("Motion multiplier diagonal in " + str));
+         if (guiMoveScreenOption == GuiMoveScreenOption.OTHER_SCREENS) {
+            GuiMoveScreenOption.setMoveOnlyWhenNotSearchingSetting(
+               guiMoveScreenOption,
+               (BooleanValue)new BooleanValue(this, guiMoveScreenOption.getName() + "MoveOnlyWhenNotSearching", false, doubleValue2)
+                  .withDisplayName("Move only when not searching in " + str)
+            );
+         }
       }
    }
 
@@ -298,8 +305,27 @@ public class GuiMove extends Module implements SprintListener, MoveInputListener
             !GuiScreen.NO_TOGGLE_SCREENS.contains(mc.currentScreen) && !(mc.currentScreen instanceof ClickGuiScreen)
                || mc.currentScreen instanceof ClickGuiScreen && !TextFieldComponent.anyFieldFocused
          )
+         && !this.isSearchingInOtherScreens()
          && this.activeScreenOption != null
          && this.activeScreenOption.isSelected();
+   }
+
+   /**
+    * True when the OtherScreens option "Move only when not searching" is enabled and the ClickGui
+    * module search is in use (the search box has focus or still holds a query). Movement stays off
+    * meanwhile so typing in the search does not walk the player around.
+    */
+   private boolean isSearchingInOtherScreens() {
+      if (this.activeScreenOption != GuiMoveScreenOption.OTHER_SCREENS) {
+         return false;
+      }
+
+      BooleanValue moveOnlyWhenNotSearching = GuiMoveScreenOption.getMoveOnlyWhenNotSearchingSetting(this.activeScreenOption);
+      if (moveOnlyWhenNotSearching == null || !moveOnlyWhenNotSearching.getValue()) {
+         return false;
+      }
+
+      return mc.currentScreen instanceof ClickGuiScreen && ((ClickGuiScreen)mc.currentScreen).getMainWindow().isSearchActive();
    }
 
    private GuiMoveScreenOption resolveScreenOption(GuiScreen screen) {

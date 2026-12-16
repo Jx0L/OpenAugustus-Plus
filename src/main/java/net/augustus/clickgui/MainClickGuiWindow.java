@@ -477,6 +477,14 @@ public class MainClickGuiWindow extends ClickGuiWindow {
       return this.searchField.isFocused();
    }
 
+   /**
+    * True while the module search is in use: the search field has keyboard focus or a query is
+    * still filtering the module list.
+    */
+   public boolean isSearchActive() {
+      return this.searchField.isFocused() || !this.getSearchQuery().isEmpty();
+   }
+
    public void unfocusSearch() {
       this.searchField.setFocused(false);
    }

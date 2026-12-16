@@ -24,6 +24,7 @@ private final String name;
    private BooleanValue sprintJumpBoostSetting;
    private DoubleValue forwardMotionMultiplierSetting;
    private DoubleValue diagonalMotionMultiplierSetting;
+   private BooleanValue moveOnlyWhenNotSearchingSetting;
 private GuiMoveScreenOption(String str, boolean flag) {
       this.name = str;
       this.selected = flag;
@@ -130,5 +131,13 @@ private GuiMoveScreenOption(String str, boolean flag) {
 
    public static DoubleValue getDiagonalMotionMultiplierSetting(GuiMoveScreenOption guiMoveScreenOption) {
       return guiMoveScreenOption.diagonalMotionMultiplierSetting;
+   }
+
+   public static BooleanValue setMoveOnlyWhenNotSearchingSetting(GuiMoveScreenOption guiMoveScreenOption, BooleanValue booleanValue) {
+      return guiMoveScreenOption.moveOnlyWhenNotSearchingSetting = booleanValue;
+   }
+
+   public static BooleanValue getMoveOnlyWhenNotSearchingSetting(GuiMoveScreenOption guiMoveScreenOption) {
+      return guiMoveScreenOption == null ? null : guiMoveScreenOption.moveOnlyWhenNotSearchingSetting;
    }
 }
