@@ -329,8 +329,9 @@ public class GuiMove extends Module implements SprintListener, MoveInputListener
 
    /**
     * True when the OtherScreens option "Move only when not searching" is enabled and the ClickGui
-    * module search is in use (the search box has focus or still holds a query). Movement stays off
-    * meanwhile so typing in the search does not walk the player around.
+    * module search box is taking keyboard input. Movement stays off only while the field has focus,
+    * so typing in the search does not walk the player around; once the field loses focus (Enter,
+    * Escape or clicking elsewhere) movement works again even if the query text is still shown.
     */
    private boolean isSearchingInOtherScreens() {
       if (this.activeScreenOption != GuiMoveScreenOption.OTHER_SCREENS) {
@@ -342,7 +343,7 @@ public class GuiMove extends Module implements SprintListener, MoveInputListener
          return false;
       }
 
-      return mc.currentScreen instanceof ClickGuiScreen && ((ClickGuiScreen)mc.currentScreen).getMainWindow().isSearchActive();
+      return mc.currentScreen instanceof ClickGuiScreen && ((ClickGuiScreen)mc.currentScreen).getMainWindow().isSearchFocused();
    }
 
    private GuiMoveScreenOption resolveScreenOption(GuiScreen screen) {
