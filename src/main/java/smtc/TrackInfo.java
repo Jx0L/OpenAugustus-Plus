@@ -2,6 +2,8 @@ package smtc;
 
 import lombok.Getter;
 
+import java.util.Objects;
+
 @Getter
 public class TrackInfo {
 
@@ -36,5 +38,19 @@ public class TrackInfo {
 
     public boolean isPaused() {
         return playbackStatus == Status.PAUSED.ordinal();
+    }
+
+    public boolean isSame(TrackInfo info) {
+        if (info == null) {
+            return false;
+        }
+
+        String title = info.getTitle();
+        String artist = info.getArtist();
+        int playbackStatus = info.getPlaybackStatus();
+
+        return Objects.equals(title, getTitle()) &&
+            Objects.equals(artist, getArtist()) &&
+            playbackStatus == getPlaybackStatus();
     }
 }

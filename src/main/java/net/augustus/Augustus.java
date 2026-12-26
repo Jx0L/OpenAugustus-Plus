@@ -141,9 +141,7 @@ public class Augustus {
 
       this.username = NicknameStorage.load();
 
-      CompletableFuture.runAsync(() -> {
-         Discord.getInstance().init();
-      });
+      CompletableFuture.runAsync(Discord.getInstance()::init);
 
       initialized = true;
       Setting.notifyListenersOnConfigLoad = true;

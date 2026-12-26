@@ -5,6 +5,7 @@ import lombok.Setter;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.util.ResourceLocation;
 import javax.imageio.ImageIO;
+import javax.sound.midi.Track;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.util.Objects;
@@ -46,17 +47,11 @@ public final class MediaController {
         try {
             TrackInfo changed = SmtcNative.nFetchIfChanged(lastVersion);
 
-            if (changed == null) return;
-
-            String title = changed.getTitle();
-            String artist = changed.getArtist();
-            int playbackStatus = changed.getPlaybackStatus();
-
-            TrackInfo current = getCurrentInfo();
-
-            if (Objects.equals(title, current.getTitle()) && Objects.equals(artist, current.getArtist()) && playbackStatus == current.getPlaybackStatus()) {
+            if (isSame(changed)) {
                 return;
             }
+
+            if (changed == null || changed.getArtworkBytes() == null) return;
 
             updateInfo(changed);
 
@@ -78,6 +73,10 @@ public final class MediaController {
         } catch (Throwable e) {
             e.printStackTrace();
         }
+    }
+
+    private boolean isSame(TrackInfo info) {
+        return getCurrentInfo().isSame(info);
     }
 
     private void updateInfo(TrackInfo info) {
@@ -159,5 +158,6 @@ public final class MediaController {
     public void close() {
         executor.shutdown();
         SmtcNative.nShutdown();
+        active = false;
     }
 }
