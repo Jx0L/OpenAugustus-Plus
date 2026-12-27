@@ -51,7 +51,9 @@ float sdRoundRectCorners(vec2 p, vec2 b, vec4 cornerRadii) {
  * Creates smooth transitions at shape edges
  */
 float aastep(float threshold, float value) {
-    float afwidth = 0.7; // Fixed antialiasing width
+    // Scale the transition with the actual screen-space footprint of a pixel so
+    // rounded corners stay smooth at every GUI scale and rectangle size.
+    float afwidth = max(fwidth(value), 0.0001) * 0.75;
     return smoothstep(threshold - afwidth, threshold + afwidth, value);
 }
 

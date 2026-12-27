@@ -534,6 +534,20 @@ public class RenderUtil implements MC {
       }
    }
 
+   public static void drawRoundedRectAntialiased(float f, float f2, float f3, float f4, float f5, int n2) {
+      try {
+         RoundRectShader shader = RoundRectShader.getInstance();
+         if (shader != null) {
+            shader.drawRoundedRect2(f, f2, f3 - f, f4 - f2, f5, true, true, true, true, n2);
+            return;
+         }
+      } catch (Throwable ignored) {
+      }
+
+      int segments = Math.max(15, Math.min(90, (int)Math.ceil((double)(f5 * 2.0F))));
+      drawRoundedRectGl(f, f2, f3, f4, f5, segments, true, true, true, true, n2);
+   }
+
    public static void drawRectOutline2(double d, double d2, double d3, double d4, float f, int n) {
       drawRectOutline(d, d2, d3, d4, f, ColorUtil.getRedFloat(n), ColorUtil.getGreenFloat(n), ColorUtil.getBlueFloat(n), ColorUtil.getAlphaFloat(n));
    }

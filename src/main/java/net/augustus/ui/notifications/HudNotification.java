@@ -155,7 +155,7 @@ public class HudNotification implements MC {
       if (allowShadow && notifications.lbngShadow.getValue()) {
          this.queueLbngShadow(x, y, cardWidth, cardHeight, radius, alpha);
       }
-      RenderUtil.drawRoundedRect(x, y, x + cardWidth, y + cardHeight, radius, 15, bgColor);
+      RenderUtil.drawRoundedRectAntialiased(x, y, x + cardWidth, y + cardHeight, radius, bgColor);
 
       int iconColor = multiplyAlpha(this.resolveLbngIconColor(notifications), alpha);
       int knobColor = multiplyAlpha(notifications.lbngKnob.getColorInt((byte)0), alpha);
@@ -217,13 +217,12 @@ public class HudNotification implements MC {
       BlurShadowManager.enableShadowOnce();
       BlurShadowManager.submitRenderTask(
          false,
-         shaderRenderPass -> RenderUtil.drawRoundedRect(
+         shaderRenderPass -> RenderUtil.drawRoundedRectAntialiased(
             cardX,
             cardY,
             cardX + cardWidth,
             cardY + cardHeight,
             cardRadius,
-            15,
             maskColor
          )
       );
@@ -272,7 +271,7 @@ public class HudNotification implements MC {
       GL11.glPushMatrix();
       GL11.glTranslatef(iconX, iconY, 0.0F);
       GL11.glScalef(1.0F / supersample, 1.0F / supersample, 1.0F);
-      RenderUtil.drawRoundedRect(0.0F, 0.0F, hiSize, hiSize, hiSize * 0.2F, 15, iconColor);
+      RenderUtil.drawRoundedRectAntialiased(0.0F, 0.0F, hiSize, hiSize, hiSize * 0.2F, iconColor);
       this.drawLbngIconGlyph(hiSize, knobColor, alpha, now);
       GL11.glPopMatrix();
    }
@@ -282,11 +281,11 @@ public class HudNotification implements MC {
       float centerY = size / 2.0F;
       if (this.level == NotificationLevel.ENABLED || this.level == NotificationLevel.DISABLED) {
          float halfThickness = size * 0.027F;
-         RenderUtil.drawRoundedRect(size * 0.275F, centerY - halfThickness, size * 0.725F, centerY + halfThickness, halfThickness, 15, knobColor);
+         RenderUtil.drawRoundedRectAntialiased(size * 0.275F, centerY - halfThickness, size * 0.725F, centerY + halfThickness, halfThickness, knobColor);
          float knobRadius = size * 0.125F;
          float knobProgress = this.getLbngKnobProgress(now);
          float knobCenterX = (0.38F + 0.24F * knobProgress) * size;
-         RenderUtil.drawRoundedRect(knobCenterX - knobRadius, centerY - knobRadius, knobCenterX + knobRadius, centerY + knobRadius, knobRadius, 15, knobColor);
+         RenderUtil.drawRoundedRectAntialiased(knobCenterX - knobRadius, centerY - knobRadius, knobCenterX + knobRadius, centerY + knobRadius, knobRadius, knobColor);
          return;
       }
 
@@ -298,14 +297,14 @@ public class HudNotification implements MC {
 
       if (this.level == NotificationLevel.WARNING) {
          float barRadius = size * 0.045F;
-         RenderUtil.drawRoundedRect(size * 0.455F, size * 0.25F, size * 0.545F, size * 0.6F, barRadius, 15, knobColor);
-         RenderUtil.drawRoundedRect(size * 0.455F, size * 0.675F, size * 0.545F, size * 0.7625F, barRadius, 15, knobColor);
+         RenderUtil.drawRoundedRectAntialiased(size * 0.455F, size * 0.25F, size * 0.545F, size * 0.6F, barRadius, knobColor);
+         RenderUtil.drawRoundedRectAntialiased(size * 0.455F, size * 0.675F, size * 0.545F, size * 0.7625F, barRadius, knobColor);
          return;
       }
 
       float infoRadius = size * 0.0375F;
-      RenderUtil.drawRoundedRect(size * 0.4625F, size * 0.25F, size * 0.5375F, size * 0.325F, infoRadius, 15, knobColor);
-      RenderUtil.drawRoundedRect(size * 0.4625F, size * 0.4125F, size * 0.5375F, size * 0.75F, infoRadius, 15, knobColor);
+      RenderUtil.drawRoundedRectAntialiased(size * 0.4625F, size * 0.25F, size * 0.5375F, size * 0.325F, infoRadius, knobColor);
+      RenderUtil.drawRoundedRectAntialiased(size * 0.4625F, size * 0.4125F, size * 0.5375F, size * 0.75F, infoRadius, knobColor);
    }
 
    private void drawLbngRotatedBar(float centerX, float centerY, float length, float thickness, float angle, int color) {
@@ -314,7 +313,7 @@ public class HudNotification implements MC {
       GL11.glRotatef(angle, 0.0F, 0.0F, 1.0F);
       float halfLength = length / 2.0F;
       float halfThickness = thickness / 2.0F;
-      RenderUtil.drawRoundedRect(-halfLength, -halfThickness, halfLength, halfThickness, halfThickness, 15, color);
+      RenderUtil.drawRoundedRectAntialiased(-halfLength, -halfThickness, halfLength, halfThickness, halfThickness, color);
       GL11.glPopMatrix();
    }
 
