@@ -5,10 +5,8 @@ import lombok.Setter;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.util.ResourceLocation;
 import javax.imageio.ImageIO;
-import javax.sound.midi.Track;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -47,11 +45,7 @@ public final class MediaController {
         try {
             TrackInfo changed = SmtcNative.nFetchIfChanged(lastVersion);
 
-            if (isSame(changed)) {
-                return;
-            }
-
-            if (changed == null || changed.getArtworkBytes() == null) return;
+            if (changed == null || getCurrentInfo().isSame(changed)) return;
 
             updateInfo(changed);
 
