@@ -68,8 +68,8 @@ public class GuiIngameHook extends GuiIngame implements MC {
             GL11.glPopMatrix();
          }
 
-         if (ClientManagers.moduleManager.oldNotification.isToggled()) {
-            ClientManagers.moduleManager.oldNotification.renderNotifications(f);
+         if (ClientManagers.moduleManager.notifications.isAugustusOldActive()) {
+            ClientManagers.moduleManager.notifications.renderOldNotifications(f);
          }
 
          if (ClientManagers.moduleManager.fovArrows.isToggled()) {

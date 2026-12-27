@@ -62,11 +62,13 @@ public class BlurShaderRenderer {
          }
 
          BlurMode blurMode = BlurMode.fromName(ClientManagers.moduleManager.blur.modesNew.getSelectedValue());
+         Framebuffer target = this.mc.getFramebuffer();
+         Framebuffer source = this.mc.getWorldFramebuffer();
          GL11.glPushMatrix();
          this.glStateSaver.setCull(false);
          this.glStateSaver.setTexture2D(true);
          this.glStateSaver.setBlend(false);
-         blurMode.applyMaskedBlur(this.mc.getFramebuffer(), framebuffer, n);
+         blurMode.applyMaskedBlur(source, target, framebuffer, n);
 
          this.glStateSaver.restoreCull();
          this.glStateSaver.restoreTexture2D();

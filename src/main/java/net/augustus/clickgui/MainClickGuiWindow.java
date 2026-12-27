@@ -2806,16 +2806,41 @@ public class MainClickGuiWindow extends ClickGuiWindow {
    }
 
    private void drawNewTooltip(String text, int x, int y) {
+      if (text == null || text.isEmpty()) {
+         return;
+      }
+
       CustomFontUtil font = FontManager.rubikGuiSmall;
       int maxWidth = 250;
-      ArrayList lines = new ArrayList();
-      String[] words = text.split(" ");
-      StringBuilder current = new StringBuilder();
+      ArrayList<String> lines = new ArrayList<>();
+      String normalized = text.replace("\r\n", "\n").replace('\r', '\n');
 
-      for (String word : words) {
-         String candidate = current.length() == 0 ? word : current + " " + word;
-         if (font.getStringWidth(candidate) <= (float)maxWidth || current.length() == 0) {
-            if (font.getStringWidth(candidate) > (float)maxWidth && current.length() == 0) {
+      for (String paragraph : normalized.split("\n")) {
+         String trimmed = paragraph.trim();
+         if (trimmed.isEmpty()) {
+            continue;
+         }
+
+         StringBuilder current = new StringBuilder();
+
+         for (String word : trimmed.split("\\s+")) {
+            if (word.isEmpty()) {
+               continue;
+            }
+
+            String candidate = current.length() == 0 ? word : current + " " + word;
+            if (font.getStringWidth(candidate) <= (float)maxWidth) {
+               current.setLength(0);
+               current.append(candidate);
+               continue;
+            }
+
+            if (current.length() > 0) {
+               lines.add(current.toString());
+               current.setLength(0);
+            }
+
+            if (font.getStringWidth(word) > (float)maxWidth) {
                String rest = word;
 
                while (!rest.isEmpty()) {
@@ -2828,19 +2853,14 @@ public class MainClickGuiWindow extends ClickGuiWindow {
                   lines.add(rest.substring(0, cut));
                   rest = rest.substring(cut);
                }
-
-               current = new StringBuilder();
             } else {
-               current = new StringBuilder(candidate);
+               current.append(word);
             }
-         } else {
-            lines.add(current.toString());
-            current = new StringBuilder(word);
          }
-      }
 
-      if (current.length() > 0) {
-         lines.add(current.toString());
+         if (current.length() > 0) {
+            lines.add(current.toString());
+         }
       }
 
       if (lines.isEmpty()) {

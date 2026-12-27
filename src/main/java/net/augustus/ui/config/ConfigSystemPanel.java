@@ -558,7 +558,7 @@ public class ConfigSystemPanel extends ClickGuiWindow {
    public static void notifyConfigStatus(String str, NotificationLevel notificationLevel) {
       if (mc.theWorld != null) {
          ChatUtil.sendChat3(str);
-         if (Augustus.getInstance().getModuleManager().notifications.isToggled() && NotificationCategoryOption.CONFIG_SYSTEM.isSelected()) {
+         if (Augustus.getInstance().getModuleManager().notifications.isAugustusActive() && NotificationCategoryOption.CONFIG_SYSTEM.isSelected()) {
             NotificationManager.pushNotification("Configsystem", str, notificationLevel);
          }
       }

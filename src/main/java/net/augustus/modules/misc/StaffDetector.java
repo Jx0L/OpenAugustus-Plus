@@ -596,7 +596,7 @@ public class StaffDetector extends Module implements LoadWorldListener, RenderLi
    }
 
    private void sendStaffNotification(StaffDetectorModeOption staffDetectorModeOption, String str) {
-      if (Augustus.getInstance().getModuleManager().notifications.isToggled() && NotificationCategoryOption.VANISH_NOTIFICATION.isSelected()) {
+      if (Augustus.getInstance().getModuleManager().notifications.isAugustusActive() && NotificationCategoryOption.VANISH_NOTIFICATION.isSelected()) {
          String str2 = "§4§lStaff detected (" + staffDetectorModeOption.getName() + "):§6 " + str;
          NotificationLevel info = NotificationLevel.INFO;
          NotificationManager.pushNotification("VanishNotify", str2, info);
@@ -757,7 +757,7 @@ public class StaffDetector extends Module implements LoadWorldListener, RenderLi
    }
 
    private boolean isVanishNotificationActive() {
-      return ClientManagers.moduleManager.oldNotification.isToggled() && NotificationCategoryOption.VANISH_NOTIFICATION.isSelected();
+      return ClientManagers.moduleManager.notifications.isAugustusActive() && NotificationCategoryOption.VANISH_NOTIFICATION.isSelected();
    }
 
    private boolean isBlurShadowVisible() {

@@ -11,12 +11,14 @@ public class DynamicFontUtil extends CustomFontUtil {
    private File fontFile;
    private String resourcePath;
    private final Int2ObjectMap sizedFontCache;
+   private final Int2ObjectMap scaledFontCache;
    private int currentFontSize;
    private Font rawFont;
 
    public DynamicFontUtil(String str, String str2, int n) {
        super(str, FontManager.loadFontResource(str2, n));
       this.sizedFontCache = new Int2ObjectOpenHashMap();
+      this.scaledFontCache = new Int2ObjectOpenHashMap();
       this.currentFontSize = this.awtFont.getSize();
       this.resourcePath = str2;
       this.preloadFontSizes();
@@ -25,6 +27,7 @@ public class DynamicFontUtil extends CustomFontUtil {
    public DynamicFontUtil(String str, File file, int n, int n2) {
        super(str, FontManager.loadFontFile(file, n), n2);
       this.sizedFontCache = new Int2ObjectOpenHashMap();
+      this.scaledFontCache = new Int2ObjectOpenHashMap();
       this.currentFontSize = this.awtFont.getSize();
       this.fontFile = file;
    }
@@ -48,6 +51,30 @@ public class DynamicFontUtil extends CustomFontUtil {
       }
 
       return this.rawFont;
+   }
+
+   // Independent renderer for module-specific HUD text, cached per logical font size and explicit GUI scale factor.
+   public UnicodeFontRenderer getSizedRenderer(int fontSize, int scaleFactor) {
+      int factor = Math.max(1, scaleFactor);
+      int key = fontSize * 1000 + factor;
+      UnicodeFontRenderer renderer = (UnicodeFontRenderer)this.scaledFontCache.get(key);
+      if (renderer != null) {
+         return renderer;
+      }
+
+      Font font = this.getRawFont();
+      if (font == null) {
+         return null;
+      }
+
+      try {
+         renderer = new UnicodeFontRenderer(FontManager.deriveFontSize(font, fontSize), (float)factor);
+         this.scaledFontCache.put(key, renderer);
+      } catch (Throwable throwable) {
+         return null;
+      }
+
+      return renderer;
    }
 
    // Sizes are built lazily on the render thread (glyph pages are GL textures) and cached.
@@ -92,6 +119,7 @@ public class DynamicFontUtil extends CustomFontUtil {
    public DynamicFontUtil(String str, String str2, int n, int n2) {
        super(str, FontManager.loadFontResource(str2, n), n2);
       this.sizedFontCache = new Int2ObjectOpenHashMap();
+      this.scaledFontCache = new Int2ObjectOpenHashMap();
       this.currentFontSize = this.awtFont.getSize();
       this.resourcePath = str2;
    }

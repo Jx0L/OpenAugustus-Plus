@@ -187,7 +187,6 @@ import net.augustus.modules.render.NoBlockParticles;
 import net.augustus.modules.render.NoBob;
 import net.augustus.modules.render.NoPotionParticles;
 import net.augustus.modules.render.Notifications;
-import net.augustus.modules.render.OldNotification;
 import net.augustus.modules.render.Particle;
 import net.augustus.modules.render.Pathfinder;
 import net.augustus.modules.render.PotionHUD;
@@ -293,7 +292,6 @@ public class ModuleManager {
    public final Projectiles projectiles;
    public final CustomGlint customGlint;
    public final CustomItemPos customItemPos;
-   public final OldNotification oldNotification;
    public final Notifications notifications;
    public final EntityColor entityColor;
    public final Chams chams;
@@ -548,7 +546,6 @@ public class ModuleManager {
       this.projectiles = new Projectiles();
       this.customGlint = new CustomGlint();
       this.customItemPos = new CustomItemPos();
-      this.oldNotification = new OldNotification();
       this.notifications = new Notifications();
       this.entityColor = new EntityColor();
       this.chams = new Chams();

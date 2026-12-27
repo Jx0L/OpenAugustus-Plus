@@ -46,16 +46,16 @@ public class KawaseBlurPass implements BlurPass, MC {
    }
 
    @Override
-   public void applyMaskedBlur(Framebuffer source, Framebuffer mask, int radius) {
-      this.applyBlur(source, mask, radius);
+   public void applyMaskedBlur(Framebuffer source, Framebuffer destination, Framebuffer mask, int radius) {
+      this.applyBlur(source, destination, mask, radius);
    }
 
    @Override
    public Framebuffer applyBlurToFramebuffer(Framebuffer source, int radius) {
-      return this.applyBlur(source, null, radius);
+      return this.applyBlur(source, source, null, radius);
    }
 
-   private Framebuffer applyBlur(Framebuffer source, Framebuffer mask, int radius) {
+   private Framebuffer applyBlur(Framebuffer source, Framebuffer destination, Framebuffer mask, int radius) {
       Kernel kernel = PRESETS[Math.min(radius, PRESETS.length) - 1];
       Framebuffer input = source;
       float scale = 1.0F;
@@ -75,7 +75,7 @@ public class KawaseBlurPass implements BlurPass, MC {
                GL11.glScissor(0, 0, width, height);
             }
             boolean composite = mask != null && i == kernel.border.length - 1;
-            Framebuffer output = composite ? source : ((i & 1) == 0 ? this.pingFramebuffer : this.pongFramebuffer);
+            Framebuffer output = composite ? destination : ((i & 1) == 0 ? this.pingFramebuffer : this.pongFramebuffer);
             this.renderSamplePass(kernel.offset, scale, step, output, input, composite ? mask : null);
             input = output;
          }

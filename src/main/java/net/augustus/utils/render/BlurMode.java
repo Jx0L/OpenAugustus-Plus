@@ -33,8 +33,8 @@ private final BlurPass blurPass;
    }
 
    @Override
-   public void applyMaskedBlur(Framebuffer framebuffer, Framebuffer framebuffer2, int n) {
-      this.blurPass.applyMaskedBlur(framebuffer, framebuffer2, n);
+   public void applyMaskedBlur(Framebuffer source, Framebuffer destination, Framebuffer mask, int n) {
+      this.blurPass.applyMaskedBlur(source, destination, mask, n);
    }
 
    public String getDisplayName() {

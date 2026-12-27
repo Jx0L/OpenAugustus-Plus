@@ -9,19 +9,16 @@ import net.augustus.modules.misc.ClientSettings;
 import net.augustus.modules.misc.RotationRecorder;
 import net.augustus.modules.misc.RotationRenderer;
 import net.augustus.modules.render.ClickGui;
-import net.augustus.ui.notifications.NotificationLevel;
 import net.augustus.utils.input.KeyboardInputUtil;
 import net.augustus.font.CustomFontUtil;
 import net.augustus.ClientManagers;
 import net.augustus.utils.ChatUtil;
 import net.augustus.settings.property.BooleanProperty;
-import net.augustus.ui.notifications.NotificationManager;
 import net.augustus.font.FontManager;
 import net.augustus.settings.property.IntegerProperty;
 import net.augustus.utils.render.ColorUtil;
 import net.augustus.Augustus;
 import net.augustus.events.EventManager;
-import net.augustus.settings.options.NotificationCategoryOption;
 import net.augustus.config.ModuleSettingsConfigSection;
 import net.augustus.utils.animation.EasingType;
 import net.augustus.utils.animation.AnimationUtil;
@@ -306,21 +303,10 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
          this.toggleAnimation.start(n, easeInOutBack, 1, false);
       }
 
-      if (mc.thePlayer != null && Augustus.getInstance().getModuleManager().oldNotification.isToggled()) {
-         Augustus.getInstance().getModuleManager().oldNotification.pushModuleToggleNotification(this);
-      }
-
       if (mc.thePlayer != null
-         && !(this instanceof ClickGui)
          && Augustus.getInstance().getModuleManager().notifications != null
-         && Augustus.getInstance().getModuleManager().notifications.isToggled()
-         && NotificationCategoryOption.MODULE_TOGGLES.isSelected()) {
-         String str = this.isToggled() ? "§aenabled" : "§cdisabled";
-         NotificationManager.pushNotification(
-            this.getName2(),
-            str,
-            NotificationLevel.INFO
-         );
+         && Augustus.getInstance().getModuleManager().notifications.isToggled()) {
+         Augustus.getInstance().getModuleManager().notifications.pushModuleToggleNotification(this);
       }
 
       if (flag) {

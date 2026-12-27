@@ -170,7 +170,7 @@ public class ModuleConfigStorage extends JsonConfigFile {
    private void notifyConfigStatus(String str, NotificationLevel notificationLevel) {
       String[] stateMarkers = TextFormatUtil.getStateMarkers();
       ChatUtil.sendChat3(str);
-      boolean isToggled = Augustus.getInstance().getModuleManager().notifications.isToggled();
+      boolean isToggled = Augustus.getInstance().getModuleManager().notifications.isAugustusActive();
       if (stateMarkers != null) {
          if (!isToggled) {
             return;

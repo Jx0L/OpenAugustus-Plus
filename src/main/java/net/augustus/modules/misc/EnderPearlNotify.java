@@ -76,7 +76,7 @@ public class EnderPearlNotify extends Module implements TickListener, LoadWorldL
    private void notifyPlayerHoldingPearl(EntityPlayer player) {
       String str = "§e" + player.getName() + "§r has an Ender Pearl in their hand!";
       this.sendChatMessage2(str);
-      if (Augustus.getInstance().getModuleManager().notifications.isToggled() && NotificationCategoryOption.ENDER_PEARL_NOTIFICATION.isSelected()) {
+      if (Augustus.getInstance().getModuleManager().notifications.isAugustusActive() && NotificationCategoryOption.ENDER_PEARL_NOTIFICATION.isSelected()) {
          NotificationLevel info = NotificationLevel.INFO;
          NotificationManager.pushNotification("EnderPearlNotify", str, info);
       }

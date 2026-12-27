@@ -21,7 +21,8 @@ public class NotificationManager {
       for (HudNotification hudNotification : (Iterable<HudNotification>)(ACTIVE_NOTIFICATIONS)) {
          if (hudNotification.stackCount > 0) {
             TimeHelper elapsedTimer = hudNotification.elapsedTimer;
-            elapsedTimer.setLastTime(System.currentTimeMillis() - 750L);
+            long holdOffset = notifications.isLbngMode() ? hudNotification.getLbngAnimationMillis() : 750L;
+            elapsedTimer.setLastTime(System.currentTimeMillis() - holdOffset);
             elapsedTimer = hudNotification.stackDecayTimer;
             if (elapsedTimer.reached2((long)(notifications.duplicateTime.getValue() * 1000.0))) {
                if (hudNotification.stackCount > 10000) {
@@ -49,10 +50,26 @@ public class NotificationManager {
    }
 
    public static void renderNotifications() {
+      renderNotifications(true);
+   }
 
-      for (int i = 0; i < ACTIVE_NOTIFICATIONS.size(); i++) {
-         ((HudNotification)ACTIVE_NOTIFICATIONS.get(i)).render(i);
+   public static void renderNotifications(boolean allowShadow) {
+      Notifications notifications = Augustus.getInstance().getModuleManager().notifications;
+      int size = ACTIVE_NOTIFICATIONS.size();
+      if (notifications != null && notifications.isLbngMode()) {
+         for (int i = 0; i < size; i++) {
+            int rank = size - 1 - i;
+            ((HudNotification)ACTIVE_NOTIFICATIONS.get(i)).render(rank, allowShadow);
+         }
+      } else {
+         for (int i = 0; i < ACTIVE_NOTIFICATIONS.size(); i++) {
+            ((HudNotification)ACTIVE_NOTIFICATIONS.get(i)).render(i, allowShadow);
+         }
       }
+   }
+
+   public static void clearNotifications() {
+      ACTIVE_NOTIFICATIONS.clear();
    }
 
    public static void pushNotification(String str, String str2, NotificationLevel notificationLevel) {
@@ -65,7 +82,25 @@ public class NotificationManager {
 
 
    private static void addOrStackNotification(String str, String str2, NotificationLevel notificationLevel) {
-      if (Augustus.getInstance().getModuleManager().notifications.avoidDuplications.getValue()) {
+      Notifications notifications = Augustus.getInstance().getModuleManager().notifications;
+      if (notifications == null || !notifications.isModernMode()) {
+         return;
+      }
+
+      if (notifications.isLbngMode() && (notificationLevel == NotificationLevel.ENABLED || notificationLevel == NotificationLevel.DISABLED)) {
+         for (Object active : ACTIVE_NOTIFICATIONS) {
+            HudNotification existing = (HudNotification)active;
+            if (existing.isLbngToggleNotification() && existing.getDescription().equals(str2)) {
+               existing.updateLbngToggle(str, notificationLevel);
+               return;
+            }
+         }
+
+         ACTIVE_NOTIFICATIONS.add(new HudNotification(str, str2, notificationLevel));
+         return;
+      }
+
+      if (notifications.avoidDuplications.getValue()) {
          for (HudNotification hudNotification : (Iterable<HudNotification>)(ACTIVE_NOTIFICATIONS)) {
             if (hudNotification.getDescription().equals(str2) && hudNotification.getTitle().equals(str)) {
                hudNotification.incrementStack();

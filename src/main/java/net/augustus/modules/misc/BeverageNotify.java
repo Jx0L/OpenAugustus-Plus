@@ -76,7 +76,7 @@ public class BeverageNotify extends Module implements TickListener, LoadWorldLis
          + (player.getCurrentEquippedItem() != null ? "\"" + player.getCurrentEquippedItem().getDisplayName() + "\"" : "")
          + "!";
       this.sendChatMessage2(str);
-      if (Augustus.getInstance().getModuleManager().notifications.isToggled() && NotificationCategoryOption.BEVERAGE_NOTIFICATION.isSelected()) {
+      if (Augustus.getInstance().getModuleManager().notifications.isAugustusActive() && NotificationCategoryOption.BEVERAGE_NOTIFICATION.isSelected()) {
          NotificationLevel info = NotificationLevel.INFO;
          NotificationManager.pushNotification("BeverageNotify", str, info);
       }
