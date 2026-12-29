@@ -16,6 +16,6 @@ public class RotationRecorderExclusionStrategy implements ExclusionStrategy {
    }
 
    public boolean shouldSkipClass(Class clazz) {
-      return clazz.getName().equals("net.49pz");
+      return clazz.getName().equals("net.minecraft.client.settings.GameSettings");
    }
 }
