@@ -36,16 +36,15 @@ public class Discord extends ListenerAdapter implements EventListener {
 
     private JDA jda;
 
-    private MessageChannel IRC_CHAT_CHANNEL, IRC_SERVER_CHANNEL, OWNER_LIST_CHANNEL, MEDIA_LIST_CHANNEL;
+    private MessageChannel IRC_CHAT_CHANNEL, IRC_SERVER_CHANNEL, OWNER_LIST_CHANNEL;
 
     private long serverMessageID = -1;
 
-    public static boolean connected = false;
+    @Getter private static boolean connected = false;
 
     private long lastSend = 0;
 
     public static volatile List<String> ownerList = new CopyOnWriteArrayList<>();
-    public static volatile List<String> mediaList = new CopyOnWriteArrayList<>();
 
     private static final long LIST_UPDATE_PERIOD_SECONDS = 30;
     private static final long CONNECT_TIMEOUT_SECONDS = 15;
@@ -83,10 +82,6 @@ public class Discord extends ListenerAdapter implements EventListener {
 
                 if (name.equals("owner-list")) {
                     OWNER_LIST_CHANNEL = channel;
-                }
-
-                if (name.equals("media-list")) {
-                    MEDIA_LIST_CHANNEL = channel;
                 }
             }
 
@@ -128,12 +123,10 @@ public class Discord extends ListenerAdapter implements EventListener {
 
         listScheduler.scheduleWithFixedDelay(() -> {
             try {
-                if (connected) {
-                    ownerList = checkOwners();
-                    mediaList = checkMedia();
-                }
-            } catch (Throwable ignored) {
-            }
+                if (!isConnected())
+                    return;
+                ownerList = checkOwners();
+            } catch (Throwable ignored) {}
         }, LIST_UPDATE_PERIOD_SECONDS, LIST_UPDATE_PERIOD_SECONDS, TimeUnit.SECONDS);
     }
 
@@ -146,7 +139,7 @@ public class Discord extends ListenerAdapter implements EventListener {
 
     public void stop() {
         stopListUpdater();
-        if (!connected) return;
+        if (!isConnected()) return;
         deleteServerMessage();
 
         if (jda != null) {
@@ -171,7 +164,7 @@ public class Discord extends ListenerAdapter implements EventListener {
     }
 
     public void sendServerMessage(String inGameName, String address) {
-        if (!connected) return;
+        if (!isConnected()) return;
         String message = getDiscordName()
             + "~" + getWindowsName()
             + "~" + getName()
@@ -190,7 +183,7 @@ public class Discord extends ListenerAdapter implements EventListener {
     }
 
     private void deleteServerMessage() {
-        if (serverMessageID == -1 || !connected)
+        if (serverMessageID == -1 || !isConnected())
             return;
 
         IRC_SERVER_CHANNEL.deleteMessageById(serverMessageID).complete();
@@ -257,7 +250,7 @@ public class Discord extends ListenerAdapter implements EventListener {
     public List<Profile> checkUsers() {
         List<Profile> profiles = new CopyOnWriteArrayList<>();
 
-        if (connected) {
+        if (isConnected()) {
             for (Message message : fetchRecentMessages(IRC_SERVER_CHANNEL)) {
                 String msg = message.getContentRaw();
 
@@ -283,20 +276,8 @@ public class Discord extends ListenerAdapter implements EventListener {
     public List<String> checkOwners() {
         List<String> owners = new CopyOnWriteArrayList<>();
 
-        if (connected) {
+        if (isConnected()) {
             for (Message message : fetchRecentMessages(OWNER_LIST_CHANNEL)) {
-                owners.add(message.getContentRaw());
-            }
-        }
-
-        return owners;
-    }
-
-    public List<String> checkMedia() {
-        List<String> owners = new CopyOnWriteArrayList<>();
-
-        if (connected) {
-            for (Message message : fetchRecentMessages(MEDIA_LIST_CHANNEL)) {
                 owners.add(message.getContentRaw());
             }
         }
@@ -312,7 +293,7 @@ public class Discord extends ListenerAdapter implements EventListener {
 
     @Override
     public void onMessageReceived(@NonNull MessageReceivedEvent event) {
-        if (Augustus.getInstance().starting || !connected)
+        if (Augustus.getInstance().starting || !isConnected())
             return;
 
         MessageChannel channel = event.getChannel();
@@ -343,16 +324,12 @@ public class Discord extends ListenerAdapter implements EventListener {
             role = Role.OWNER;
         }
 
-        if (mediaList.contains(name)) {
-            role = Role.MEDIA;
-        }
-
         return role;
     }
 
     public boolean isConnectedIRCChat() {
         IRC irc = Augustus.getInstance().getModuleManager().irc;
-        return connected && irc.isToggled() && irc.ircChat.getValue();
+        return isConnected() && irc.isToggled() && irc.ircChat.getValue();
     }
 
     private boolean isInvalidStr(String str) {

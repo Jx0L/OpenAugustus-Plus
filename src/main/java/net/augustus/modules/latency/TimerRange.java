@@ -8,7 +8,6 @@ import net.augustus.modules.Module;
 import net.augustus.events.EventPacket;
 import net.augustus.ClientManagers;
 import net.augustus.events.listeners.MotionListener;
-import net.augustus.utils.math.RandomNumberGenerator;
 import net.augustus.settings.RangeSetting;
 import net.augustus.events.EventPacketDelay;
 import net.augustus.utils.math.DefaultRandomGenerator;
