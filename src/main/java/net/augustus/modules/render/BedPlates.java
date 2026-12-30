@@ -270,15 +270,18 @@ public class BedPlates extends Module implements RenderListener, RenderBlockList
             d11 += (double)(fontheight + 3);
          }
 
-         int n3 = (int)d - n2 / 2;
          RenderHelper.enableGUIStandardItemLighting();
-
-         for (int i = 0; i < size; i++) {
-            Block block = (Block)bedDefenseLayers.blocks.get(i);
-            int n4 = n3 + i * (b2 + b3);
-            if (Item.getItemFromBlock(block) != null) {
-               RenderUtil.renderItemIntoGuiElevated(new ItemStack(block), n4, (int)d11, false);
+         GlStateManager.pushMatrix();
+         try {
+            GlStateManager.translate(d - n2 / 2.0, d11, 0.0);
+            for (int i = 0; i < size; i++) {
+               Block block = (Block)bedDefenseLayers.blocks.get(i);
+               if (Item.getItemFromBlock(block) != null) {
+                  RenderUtil.renderItemIntoGuiElevated(new ItemStack(block), i * (b2 + b3), 0, false);
+               }
             }
+         } finally {
+            GlStateManager.popMatrix();
          }
       }
    }

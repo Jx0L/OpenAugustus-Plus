@@ -6,8 +6,6 @@ import java.util.ArrayList;
 import java.util.Locale;
 import java.util.function.Consumer;
 import net.augustus.modules.misc.ClientSettings;
-import net.augustus.modules.misc.RotationRecorder;
-import net.augustus.modules.misc.RotationRenderer;
 import net.augustus.modules.render.ClickGui;
 import net.augustus.utils.input.KeyboardInputUtil;
 import net.augustus.font.CustomFontUtil;
@@ -234,11 +232,8 @@ public abstract class Module extends AbstractFeature implements MC, Comparable {
    }
 
    private void registerInCategory() {
-      Augustus.getInstance().getClass();
-      if (!(this instanceof RotationRecorder) && !(this instanceof RotationRenderer)) {
-         this.categorys.getModules().add(this);
-         this.categorys.getDisplayModules().add(this);
-      }
+      this.categorys.getModules().add(this);
+      this.categorys.getDisplayModules().add(this);
    }
 
    public void onClientInit() {

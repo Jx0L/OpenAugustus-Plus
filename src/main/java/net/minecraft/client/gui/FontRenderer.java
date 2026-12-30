@@ -235,7 +235,7 @@ public class FontRenderer implements MC, IFontRenderer, IResourceManagerReloadLi
 
    public String filterText(String str, boolean flag) {
        if (mc.thePlayer != null) {
-          if (!flag && Discord.connected && Augustus.getInstance().getModuleManager().irc.isToggled()) {
+          if (!flag && Discord.isConnected() && Augustus.getInstance().getModuleManager().irc.isToggled()) {
              for (Profile profile : IRC.profiles) {
                 String name = profile.getInGameName();
                 if (name == null || name.isEmpty() || !str.contains(name)) continue;

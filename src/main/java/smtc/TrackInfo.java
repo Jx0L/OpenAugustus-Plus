@@ -41,10 +41,6 @@ public class TrackInfo {
     }
 
     public boolean isSame(TrackInfo info) {
-        if (info == null) {
-            return false;
-        }
-
         String title = info.getTitle();
         String artist = info.getArtist();
         int playbackStatus = info.getPlaybackStatus();
