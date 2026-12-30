@@ -100,12 +100,6 @@ public class RotationRecorder extends Module implements TickListener, ClickListe
       this.gson = new GsonBuilder().setExclusionStrategies(new ExclusionStrategy[]{strategy}).create();
    }
 
-   @Override
-   public void onClientInit() {
-      Augustus.getInstance().getClass();
-      Augustus.getInstance().getModuleRegistry().getModules().remove(this);
-      Augustus.getInstance().getModuleRegistry().getSortedModules().remove(this);
-   }
 
    @Override
    public void onEnable() {

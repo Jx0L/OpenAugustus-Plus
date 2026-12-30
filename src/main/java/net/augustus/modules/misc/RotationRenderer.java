@@ -26,7 +26,6 @@ import net.augustus.utils.math.MathStatisticsUtil;
 import net.augustus.utils.rotation.EntityBoundsUtil;
 import net.augustus.render.RenderUtil;
 import net.augustus.utils.BoundedHistoryList;
-import net.augustus.Augustus;
 import net.augustus.events.listeners.TickListener;
 import net.augustus.settings.BooleanValue;
 import net.minecraft.client.renderer.GlStateManager;
@@ -57,11 +56,6 @@ public class RotationRenderer extends Module implements RenderListener, TickList
       this.lastFlooredTickIndex = 0;
    }
 
-   public void onClientInit() {
-      Augustus.getInstance().getClass();
-      Augustus.getInstance().getModuleRegistry().getModules().remove(this);
-      Augustus.getInstance().getModuleRegistry().getSortedModules().remove(this);
-   }
 
    public void onEnable() {
       if (mc.theWorld == null) {
